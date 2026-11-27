@@ -1,10 +1,10 @@
 // The Olympic Club by PT-Palm — แอปติดตามอาหารและการเทรน (ลูกค้า / เทรนเนอร์ / เจ้าของระบบ)
 import { firebaseConfig, OWNER_EMAIL, LOGIN_DOMAIN, RECAPTCHA_SITE_KEY } from './firebase-config.js?v=20260929b';
-import { FOODS, FOOD, MEALS, TH_M, QUICK, NOODLE, MOOPING, KTOD, MIX_GROUPS, MIX_SUM, MIX_ATE, CLEAN_MENUS, CLEAN_GROUPS, BAG, NAMPRIK, NP_SETS, quickCalc, noodleCalc, mpCalc, ktCalc, mixCalc, bagCalc, npCalc, frac, normTh } from './foods.js?v=20261126a';
+import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GROUPS, MIX_SUM, MIX_ATE, CLEAN_MENUS, CLEAN_GROUPS, BAG, NAMPRIK, NP_SETS, quickCalc, noodleCalc, mpCalc, ktCalc, mixCalc, bagCalc, npCalc, frac, normTh } from './foods.js?v=20261127a';
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261127c';
+const VER = '20261127d';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -814,6 +814,7 @@ async function mutateDay(pid, ds, fn) {
     d.meals = d.meals || {}; fn(d); d.updatedAt = fb.serverTimestamp(); d.date = ds;
     tx.set(ref, d);
   });
+  if (S.hist?.pid === pid) S.hist.at = 0;
 }
 
 /* ---------- เพิ่มอาหาร ---------- */
@@ -836,18 +837,58 @@ function foodSheetBody() {
   if (s.mode === 'kt') return ktSheetBody();
   if (s.mode === 'bag') return bagSheetBody();
   if (s.mode === 'mix') return mixSheetBody();
+  if (s.mode === 'hist') return histSheetBody();
   const q = (s.q || '').trim().toLowerCase(), qn = normTh(q);
-  const res = q ? FOODS.filter(f => f.n.toLowerCase().includes(q) || (f.cat || '').includes(q) || (f.al || '').toLowerCase().includes(q) || (qn && (normTh(f.n).includes(qn) || normTh(f.al).includes(qn)))).slice(0, 40) : [];
-  const hintCafe = qn && /กาแฟ|ลาเต|อเมิกา|มอคคา|คาปู|เอสเย็น|ชาเย็น|ชานม|โกโก|มทฉ|มจฉ|มัท|ชาเขียว|สมูท|คาเฟ|เบเกอ|ควซอง|คซอง|เคก|บาวนี|มฟฟิน|คุกกี|โอเลียง|นมชมพู|ขนม|latte|mocha|coffee|americano|matcha|cafe/.test(qn);
-  const hintQ = qn && /กเพา|ขาว|ผด|บอกโคล|ไขดาว|ตามสง|ราด|กวยเตยว|เสน|บหม|เยนตาโฟ|เกาเหลา|มามา|กวยจบ|วนเสน/.test(qn);
-  const hintMp = qn && /หมูป|หมูทอด|หมทอด|สามชน|ซีโคง|เหนียว|เหนยว|sticky|moo ?ping/.test(qn);
-  const hintKt = q && /กล้วย|เผือก|มันทอด|มันเทศทอด|ข้าวเม่า|ฟักทอง|ไข่นกกระทา|ปั่นทอด|ปั้นทอด|ของทอด|banana/.test(q);
-  const hintBag = qn && /แกง|ตมม|ตมยำ|ตมขา|ตมจืด|ตมโคลง|จบฉาย|พโล|พแนง|ฉฉี|ไตปลา|ถุง|นำพิก|ผกจิม|ผกลวก/.test(qn);
-  const lres = q ? (labLib() || []).map((x, i) => ({ x, i })).filter(({ x }) => x.n.toLowerCase().includes(q) || (qn && normTh(x.n).includes(qn))).slice(0, 8) : [];
-  const hintLab = q && /เซเว่น|เซเวน|7-?11|711|ข้าวกล่อง|แช่แข็ง|ฉลาก|สำเร็จรูป|ซีพี|อีซี่โก|\bcp\b|ซอง|ขวด|กระป๋อง/i.test(q);
-  const hintMix = qn && /มามา|ไข|ผกขม|ผกโขม|ปวยเลง|ทำเอง|ทเอง|มกซ|mix/.test(qn);
-  const cmHits = qn && qn.length >= 2 ? CLEAN_MENUS.filter(m => /คลน|clean/.test(qn) || normTh(m.n + ' ' + (m.al || '')).includes(qn)).slice(0, 6) : [];
   const f = s.pick ? FOOD[s.pick] : null;
+  const g = FG.find(x => x.k === s.grp);
+  // เลือกแล้ว: การ์ดปริมาณอยู่บนสุด ซ่อนรายการ เพื่อไม่ต้องเลื่อนหา
+  if (f) return `${foodBack(g ? g.ic + ' ' + g.n : 'หมวดอาหาร', 'fUnpick')}${pickCard(f, s)}${mealSel()}${photoPicker('รูปจาน')}
+    <button class="btn pri block" data-act="saveFood">บันทึก</button>`;
+  if (!g) {
+    // หน้าแรก: ค้นหาทุกหมวด + ที่เคยทานบ่อย + ปุ่มหมวด
+    const search = `<label class="f">ค้นหาทุกหมวด<input class="in" id="fSearch" value="${esc(s.q || '')}" placeholder="เช่น กะเพรา อกไก่ ลาเต้ ทุเรียน" autocomplete="off"></label>`;
+    if (q) return `${search}${allSearchHtml(q, qn)}`;
+    return `${search}${histStripHtml()}
+      <div class="ftiles">${FG.map(x => `<button type="button" class="ftile" style="background:${x.bg}" data-act="fgo" data-v="${x.k}"><span class="ic" aria-hidden="true">${x.ic}</span><b>${x.n}</b><span>${x.d}</span></button>`).join('')}</div>`;
+  }
+  // หน้าหมวด
+  const all = fgFoods(g);
+  const subs = g.cats.filter(c => all.some(x => x.cat === c));
+  const sub = subs.includes(s.sub) ? s.sub : '';
+  const inSub = all.filter(x => !sub || x.cat === sub);
+  const res = q ? inSub.filter(x => foodMatch(x, q, qn)) : inSub;
+  const LIM = 60;
+  const lres = g.labels ? (labLib() || []).map((x, i) => ({ x, i })).filter(({ x }) => !q || x.n.toLowerCase().includes(q) || (qn && normTh(x.n).includes(qn))).slice(0, 12) : [];
+  return `${foodBack('หมวดอาหาร', 'fgo', '')}<h2 style="margin:-4px 0 0">${g.ic} ${g.n}</h2>
+    ${g.tools?.length ? `<div class="ftools">${g.tools.map(([m, l]) => `<button class="btn gold" data-act="foodMode" data-v="${m}">${l} ›</button>`).join('')}</div>` : ''}
+    ${g.sets ? `<div class="xs muted">ชุดบุฟเฟ่ต์ตั้งต้น แตะแล้วปรับจำนวนจานที่กินจริงได้</div><div class="chips">${BUFFETS.map(b => `<button class="chip" data-act="bfLoad" data-k="${b.k}">${esc(b.n)} ›</button>`).join('')}</div>` : ''}
+    ${lres.length ? `<div class="xs muted">ของที่เคยสแกนฉลากไว้</div><div class="foodres">${lres.map(({ x, i }) => `<button type="button" data-act="labPick" data-i="${i}">📦 ${esc(x.n)} <span class="xs muted">· ${n0(labPack(x).k)} kcal/แพ็ก</span></button>`).join('')}</div>` : ''}
+    ${subs.length > 1 ? `<div class="chips">${['', ...subs].map(c => `<button class="chip" data-act="fSub" data-v="${esc(c)}" aria-pressed="${c === sub}">${c ? esc(c) : 'ทั้งหมด'}</button>`).join('')}</div>` : ''}
+    <label class="f">ค้นหาใน${g.n}<input class="in" id="fSearch" value="${esc(s.q || '')}" placeholder="พิมพ์ชื่อ เช่น ${esc(g.eg || '')}" autocomplete="off"></label>
+    ${res.length ? `<div class="foodres tall">${res.slice(0, LIM).map(x => foodBtn(x)).join('')}</div>${res.length > LIM ? `<p class="xs muted" style="margin:0">แสดง ${LIM} จาก ${res.length} รายการ · พิมพ์ค้นหาเพื่อหาเพิ่ม</p>` : ''}`
+      : `<p class="small muted" style="margin:0">ไม่พบในหมวดนี้ · ลองค้นหาทุกหมวดที่หน้าแรก หรือกด “กรอกเอง”</p>`}`;
+}
+/* ---------- หมวดอาหาร (จัดกลุ่มใหม่ 27 พ.ย. 2026) ---------- */
+const FG = [
+  { k: 'hist', ic: '⭐', n: 'อาหารที่เคยทาน', d: 'กดซ้ำได้เลย ไม่ต้องถ่ายใหม่', bg: '#FFF1C9' },
+  { k: 'plate', ic: '📷', n: 'สแกนรูปอาหาร', d: 'ถ่ายจาน AI ประมาณให้', bg: '#DDF3FC' },
+  { k: 'label', ic: '🏷️', n: 'สแกนจากฉลาก', d: 'ของมีฉลาก AI อ่านให้', bg: '#DDF3FC' },
+  { k: 'jd', ic: '🍛', n: 'อาหารจานด่วน', d: 'ตามสั่ง ข้าวราด ก๋วยเตี๋ยว', bg: '#FFE1D8', eg: 'กะเพรา ข้าวผัด', cats: ['อาหารจานด่วน/ตามสั่ง', 'อาหารจานเดียว'], tools: [['quick', '🍳 ประกอบจานตามสั่งเอง'], ['noodle', '🍜 ประกอบชามก๋วยเตี๋ยว']] },
+  { k: 'food', ic: '🍲', n: 'อาหาร', d: 'ร้านอาหาร กับข้าว แกง น้ำพริก', bg: '#FFE1D8', eg: 'ต้มยำ แกงเขียวหวาน', cats: ['ร้านอาหาร/สั่งกลับบ้าน', 'กับข้าวถุง (แกง/ต้ม)', 'น้ำพริก/ผักจิ้ม', 'ผัดผัก (ไม่มีเนื้อสัตว์)', 'คาเฟ่/เบเกอรี่', 'ขนม/บิสกิต'], tools: [['bag', '🥘 กับข้าวถุง / ชุดน้ำพริก']] },
+  { k: 'home', ic: '🍳', n: 'อาหารทำเอง', d: 'วัตถุดิบ + มิกซ์เป็นจานเดียว', bg: '#D3F5E7', eg: 'อกไก่ ไข่ ข้าวกล้อง', cats: ['ไข่', 'ไก่', 'หมู', 'ปลา', 'กุ้ง/ทะเล', 'เนื้อวัว', 'เนื้อแปรรูป/ลูกชิ้น', 'ผัก', 'แป้ง', 'เส้น/บะหมี่กึ่งสำเร็จรูป', 'นม/โยเกิร์ต', 'ถั่ว', 'เมล็ด/ถั่ว', 'ไขมัน', 'เครื่องปรุง/น้ำสลัด', 'เสริม'], tools: [['mix', '🥣 ทำเอง · มิกซ์หลายวัตถุดิบ']] },
+  { k: 's711', ic: '🏪', n: 'อาหารจาก 7-11', d: 'ข้าวกล่อง อกไก่ ซาลาเปา นม', bg: '#D3F5E7', eg: 'ซาลาเปา อกไก่ ข้าวกล่อง', cats: ['7-Eleven'], labels: 1, tools: [['label', '🏷️ สแกนฉลากสินค้า']] },
+  { k: 'drink', ic: '🥤', n: 'เครื่องดื่ม', d: 'กาแฟ ชา นม น้ำผลไม้', bg: '#E4DCFF', eg: 'ลาเต้ ชาเขียว นม', cats: ['เครื่องดื่ม', 'คาเฟ่/เครื่องดื่ม', 'นม/โยเกิร์ต'], tools: [['cafe', '☕ ประกอบแก้วคาเฟ่ + ขนม']] },
+  { k: 'fried', ic: '🍤', n: 'อาหารทอด', d: 'ไก่ทอด หมูทอด กล้วยทอด', bg: '#FFF1C9', eg: 'ไก่ทอด ปาท่องโก๋', cats: ['ของทอด', 'กล้วยทอด/ของทอด', 'หมูปิ้ง/ข้าวเหนียว'], kw: /ทอด/, tools: [['kt', '🍌 ถุงกล้วยทอด/มันทอด'], ['mp', '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว']] },
+  { k: 'buffet', ic: '🍽️', n: 'บุฟเฟ่ต์', d: 'ชาบู หมูกระทะ ปิ้งย่าง สลัดบาร์', bg: '#E4DCFF', eg: 'หมูสไลซ์ ซาชิมิ', cats: ['บุฟเฟ่ต์', 'ร้านสเต็ก/สลัดบาร์'], sets: 1 },
+  { k: 'fruit', ic: '🍎', n: 'ผลไม้', d: 'ผลไม้สด นับลูกหรือชั่งกรัม', bg: '#D3F5E7', eg: 'ทุเรียน มะม่วง', cats: ['ผลไม้'] },
+  { k: 'manual', ic: '✏️', n: 'กรอกเอง', d: 'รู้ค่า kcal อยู่แล้ว', bg: '#FFFFFF' }
+];
+function fgFoods(g) { return FOODS.filter(x => g.cats.includes(x.cat) || (g.kw && g.kw.test(x.n) && !['ไขมัน'].includes(x.cat))); }
+function fgOfFood(x) { return FG.find(g => g.cats?.includes(x.cat)) || (/ทอด/.test(x.n) ? FG.find(g => g.k === 'fried') : null); }
+function foodMatch(x, q, qn) { return x.n.toLowerCase().includes(q) || (x.cat || '').includes(q) || (x.al || '').toLowerCase().includes(q) || (qn && (normTh(x.n).includes(qn) || normTh(x.al || '').includes(qn))); }
+function foodBtn(x, tag) { return `<button type="button" data-act="pickFood" data-id="${x.id}">${esc(x.n)} <span class="xs muted">· ${x.d} ${x.u === 'g' ? 'g' : esc(x.un || '')} · ${n0(foodCalc(x, x.d).k)} kcal${tag ? ' · ' + tag : ''}</span></button>`; }
+function foodBack(label, act, v) { return `<div class="fhead"><button class="btn sm ghost" data-act="${act}"${v != null ? ` data-v="${v}"` : ''}>‹ ${esc(label)}</button></div>`; }
+function pickCard(f, s) {
   let pickHtml = '';
   if (f) {
     const qty = num(s.qty) ?? f.d; const v = foodCalc(f, qty);
@@ -855,24 +896,100 @@ function foodSheetBody() {
       <label class="f">${f.u === 'g' ? 'น้ำหนัก (กรัม)' : 'จำนวน (' + esc(f.un || 'หน่วย') + ')'}<input class="in" id="fQty" inputmode="decimal" value="${esc(s.qty ?? f.d)}"></label>
       <div class="small">≈ <b>${n0(v.k)} kcal</b> · P ${v.p} · C ${v.c} · F ${v.f} g</div>${f.qk ? `<button class="btn sm ghost" style="margin-top:8px" data-act="qkFrom" data-id="${f.id}">ปรับข้าว ไข่ น้ำมัน หรือสั่งพิเศษ ›</button>` : ''}${f.cf || f.bk ? `<button class="btn sm ghost" style="margin-top:8px" data-act="cfFrom" data-id="${f.id}">${f.cf ? 'ปรับขนาด นม ความหวาน ท็อปปิ้ง หรือเพิ่มขนม ›' : 'เพิ่มเครื่องดื่มคู่กัน ›'}</button>` : ''}<button class="btn sm ghost" style="margin-top:8px" data-act="mxFromPick" data-id="${f.id}">ใส่ลงจานทำเอง · มิกซ์กับวัตถุดิบอื่น ›</button>${f.bg ? `<button class="btn sm ghost" style="margin-top:8px" data-act="bgFrom" data-id="${f.id}">เติมเนื้อสัตว์ใส่แกงนี้ (เช่น ปลาช่อน กุ้ง) · ใส่ว่ากินไปเท่าไร ›</button>` : ''}${f.np ? `<button class="btn sm ghost" style="margin-top:8px" data-act="npFrom" data-id="${f.id}">ประกอบชุดน้ำพริก + ผักจิ้ม + ของทานเล่น ›</button>` : ''}${f.kt ? `<button class="btn sm ghost" style="margin-top:8px" data-act="ktFrom" data-id="${f.id}">ประกอบถุงของทอด ผสมหลายอย่าง · ใส่ว่ากินไปเท่าไร ›</button>` : ''}${f.mp || f.mt ? `<button class="btn sm ghost" style="margin-top:8px" data-act="mpFrom" data-id="${f.id}">${f.mt ? 'ประกอบชุดหมูทอด (ชั่งขีด) + ข้าวเหนียว · ผสมหลายแบบได้ ›' : 'ประกอบชุดหมูปิ้ง/หมูทอด + ข้าวเหนียว · ใส่ว่ากินข้าวไปเท่าไร ›'}</button>` : ''}</section>`;
   }
-  return `${foodModeChips()}
-    <label class="f">ค้นหาอาหาร<input class="in" id="fSearch" value="${esc(s.q || '')}" placeholder="เช่น สันในไก่ ข้าวต้มไก่ ปลา ข้าว" autocomplete="off"></label>
-    ${lres.length ? `<div class="foodres">${lres.map(({ x, i }) => `<button type="button" data-act="labPick" data-i="${i}">📦 ${esc(x.n)} <span class="xs muted">· ของที่เคยสแกน · ${n0(labPack(x).k)} kcal/แพ็ก</span></button>`).join('')}</div>` : ''}
-    ${hintLab && !lres.length ? `<div class="chips"><button class="chip" data-act="foodMode" data-v="label">📷 ของมีฉลาก (เซเว่น ข้าวกล่อง ขนม) · ถ่ายฉลากให้ AI อ่าน ›</button></div>` : ''}
-    ${hintCafe ? `<div class="chips"><button class="chip" data-act="foodMode" data-v="cafe">ประกอบแก้วเครื่องดื่ม + ขนม (คาเฟ่) ›</button></div>` : ''}
-    ${cmHits.length ? `<div class="chips">${cmHits.map(m => `<button class="chip" data-act="cmLoad" data-k="${m.k}">🥗 ${esc(m.n)} · ${n0(cmCalc(m).k)} kcal · เลือกวัตถุดิบเอง ›</button>`).join('')}</div>` : ''}
-    ${hintMix ? `<div class="chips"><button class="chip" data-act="foodMode" data-v="mix">ทำกินเอง? มิกซ์หลายวัตถุดิบเป็นจานเดียว (เช่น มาม่า + ไข่ 3 ฟอง + ผักโขม) ›</button></div>` : ''}
-    ${hintBag ? `<div class="chips"><button class="chip" data-act="bagTab" data-v="curry">กับข้าวถุง + เติมเนื้อสัตว์เอง ›</button><button class="chip" data-act="bagTab" data-v="np">ชุดน้ำพริก/ผักจิ้ม ›</button></div>` : ''}
-    ${hintKt ? `<div class="chips"><button class="chip" data-act="foodMode" data-v="kt">ประกอบถุงกล้วยทอด/มันทอด/เผือกทอด (นับชิ้น ใส่ว่ากินไปเท่าไร) ›</button></div>` : ''}
-    ${hintMp ? `<div class="chips"><button class="chip" data-act="foodMode" data-v="mp">ประกอบหมูปิ้ง/หมูทอด + ข้าวเหนียว (ใส่ปริมาณที่กินจริง) ›</button></div>` : ''}
-    ${hintQ ? `<div class="chips"><button class="chip" data-act="foodMode" data-v="quick">ประกอบจานด่วน/ข้าวราด ›</button><button class="chip" data-act="foodMode" data-v="noodle">ประกอบชามก๋วยเตี๋ยว ›</button></div>` : ''}
-    ${res.length ? `<div class="foodres">${res.map(x => `<button type="button" data-act="pickFood" data-id="${x.id}">${esc(x.n)} <span class="xs muted">· ${x.d} ${x.u === 'g' ? 'g' : esc(x.un || '')} · ${n0(foodCalc(x, x.d).k)} kcal</span></button>`).join('')}</div>` : (q && !lres.length ? '<p class="small muted" style="margin:0">ไม่พบในคลัง ลองคำอื่น · ของมีฉลากกด “📷 สแกนฉลาก” · หรือกด “กรอกเอง”</p>' : '')}
-    ${pickHtml}${mealSel()}${photoPicker('รูปจาน')}
-    <button class="btn pri block" data-act="saveFood" ${f ? '' : 'disabled'}>บันทึก</button>`;
+  return pickHtml;
+}
+// ค้นหาทุกหมวด: ที่เคยทาน → ของที่เคยสแกน → คลังอาหาร (บอกหมวดท้ายชื่อ) + ทางลัดเครื่องมือที่เกี่ยวข้อง
+function allSearchHtml(q, qn) {
+  const hh = (histItems() || []).filter(h => h.n.toLowerCase().includes(q) || (qn && normTh(h.n).includes(qn))).slice(0, 6);
+  const lres = (labLib() || []).map((x, i) => ({ x, i })).filter(({ x }) => x.n.toLowerCase().includes(q) || (qn && normTh(x.n).includes(qn))).slice(0, 6);
+  const res = FOODS.filter(x => foodMatch(x, q, qn)).slice(0, 40);
+  const hintCafe = qn && /กาแฟ|ลาเต|อเมิกา|มอคคา|คาปู|เอสเย็น|ชาเย็น|ชานม|โกโก|มทฉ|มจฉ|มัท|ชาเขียว|สมูท|คาเฟ|เบเกอ|ควซอง|คซอง|เคก|บาวนี|มฟฟิน|คุกกี|โอเลียง|นมชมพู|ขนม|latte|mocha|coffee|americano|matcha|cafe/.test(qn);
+  const hintQ = qn && /กเพา|ขาว|ผด|บอกโคล|ไขดาว|ตามสง|ราด|กวยเตยว|เสน|บหม|เยนตาโฟ|เกาเหลา|มามา|กวยจบ|วนเสน/.test(qn);
+  const hintMp = qn && /หมูป|หมูทอด|หมทอด|สามชน|ซีโคง|เหนียว|เหนยว|sticky|moo ?ping/.test(qn);
+  const hintKt = q && /กล้วย|เผือก|มันทอด|มันเทศทอด|ข้าวเม่า|ฟักทอง|ไข่นกกระทา|ปั่นทอด|ปั้นทอด|ของทอด|banana/.test(q);
+  const hintBag = qn && /แกง|ตมม|ตมยำ|ตมขา|ตมจืด|ตมโคลง|จบฉาย|พโล|พแนง|ฉฉี|ไตปลา|ถุง|นำพิก|ผกจิม|ผกลวก/.test(qn);
+  const hintLab = q && /เซเว่น|เซเวน|7-?11|711|ข้าวกล่อง|แช่แข็ง|ฉลาก|สำเร็จรูป|ซีพี|อีซี่โก|\bcp\b|ซอง|ขวด|กระป๋อง/i.test(q);
+  const hintMix = qn && /มามา|ไข|ผกขม|ผกโขม|ปวยเลง|ทำเอง|ทเอง|มกซ|mix/.test(qn);
+  const cmHits = qn && qn.length >= 2 ? CLEAN_MENUS.filter(m => /คลน|clean/.test(qn) || normTh(m.n + ' ' + (m.al || '')).includes(qn)).slice(0, 4) : [];
+  const tools = [
+    hintCafe && ['cafe', '☕ ประกอบแก้วคาเฟ่ + ขนม'], hintQ && ['quick', '🍳 ประกอบจานตามสั่ง'], hintQ && ['noodle', '🍜 ประกอบชามก๋วยเตี๋ยว'],
+    hintMp && ['mp', '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว'], hintKt && ['kt', '🍌 ถุงของทอด'], hintBag && ['bag', '🥘 กับข้าวถุง/น้ำพริก'],
+    hintLab && ['label', '🏷️ สแกนฉลาก'], hintMix && ['mix', '🥣 ทำเอง · มิกซ์วัตถุดิบ']
+  ].filter(Boolean);
+  return `${hh.length ? `<div class="xs muted">⭐ ที่เคยทาน</div><div class="foodres">${hh.map(h => histBtn(h)).join('')}</div>` : ''}
+    ${lres.length ? `<div class="xs muted">📦 ของที่เคยสแกนฉลาก</div><div class="foodres">${lres.map(({ x, i }) => `<button type="button" data-act="labPick" data-i="${i}">📦 ${esc(x.n)} <span class="xs muted">· ${n0(labPack(x).k)} kcal/แพ็ก</span></button>`).join('')}</div>` : ''}
+    ${tools.length || cmHits.length ? `<div class="xs muted">เครื่องมือช่วยคำนวณ</div><div class="chips">${tools.map(([m, l]) => `<button class="chip" data-act="foodMode" data-v="${m}">${l} ›</button>`).join('')}${cmHits.map(m => `<button class="chip" data-act="cmLoad" data-k="${m.k}">🥗 ${esc(m.n)} · ${n0(cmCalc(m).k)} kcal ›</button>`).join('')}</div>` : ''}
+    ${res.length ? `<div class="xs muted">คลังอาหาร</div><div class="foodres tall">${res.map(x => { const g = fgOfFood(x); return foodBtn(x, g ? g.ic + ' ' + g.n : ''); }).join('')}</div>`
+      : (!hh.length && !lres.length ? '<p class="small muted" style="margin:0">ไม่พบ ลองคำอื่น · ของมีฉลากใช้ “🏷️ สแกนจากฉลาก” · หรือ “กรอกเอง”</p>' : '')}
+    <button class="btn ghost" data-act="fgo" data-v="manual">✏️ กรอกเอง</button>`;
 }
 function foodModeChips() {
-  const m = sheet.mode || 'db';
-  return `<div class="chips">${[['plate', '📷 ถ่ายรูปจาน'], ['db', 'ค้นจากคลัง'], ['label', '📷 สแกนฉลาก'], ['mix', 'ทำเอง/มิกซ์วัตถุดิบ'], ['quick', 'จานด่วน/ข้าวราด'], ['noodle', 'ก๋วยเตี๋ยว'], ['cafe', 'คาเฟ่/กาแฟ'], ['mp', 'หมูปิ้ง/หมูทอด/ข้าวเหนียว'], ['kt', 'กล้วยทอด/ของทอด'], ['bag', 'กับข้าวถุง/น้ำพริก'], ['manual', 'กรอกเอง']].map(([k, l]) => `<button class="chip" data-act="foodMode" data-v="${k}" aria-pressed="${m === k}">${l}</button>`).join('')}</div>`;
+  // หัวของหน้าเครื่องมือ (ถ่ายรูป สแกนฉลาก ประกอบจาน ฯลฯ): ปุ่มกลับ + ชื่อเครื่องมือ
+  const T = { plate: '📷 สแกนรูปอาหาร', label: '🏷️ สแกนจากฉลาก', mix: '🥣 ทำเอง · มิกซ์วัตถุดิบ', quick: '🍳 ประกอบจานตามสั่ง', noodle: '🍜 ประกอบชามก๋วยเตี๋ยว', cafe: '☕ ประกอบแก้วคาเฟ่ + ขนม', mp: '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว', kt: '🍌 ถุงกล้วยทอด/ของทอด', bag: '🥘 กับข้าวถุง/น้ำพริก', manual: '✏️ กรอกเอง' };
+  const g = FG.find(x => x.k === sheet.grp && x.cats);
+  return `<div class="fhead"><button class="btn sm ghost" data-act="fBack">‹ ${g ? esc(g.n) : 'หมวดอาหาร'}</button><b>${T[sheet.mode] || ''}</b></div>`;
+}
+/* ---------- ⭐ อาหารที่เคยทาน: ดึงจากบันทึกเดิม 90 วัน (อ่านอย่างเดียว ไม่แก้ข้อมูลเก่า) ---------- */
+function histItems() { return S.hist?.pid === S.view ? S.hist.items : null; }
+async function loadHist(force) {
+  const pid = S.view; if (!pid) return;
+  if (!force && S.hist?.pid === pid && Date.now() - S.hist.at < 5 * 60000) return;
+  const a = addDays(todayStr(), -90), b = addDays(todayStr(), 1);
+  let docs = [];
+  try { docs = await list(fb.query(C('people', pid, 'days'), fb.where(fb.documentId(), '>=', a), fb.where(fb.documentId(), '<=', b))); }
+  catch (e) { console.warn('hist', e); }
+  const map = new Map();
+  for (const d of docs) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(d.id)) continue;
+    for (const m of MEALS) for (const it of (d.meals?.[m] || [])) {
+      if (!it?.n || !(+it.k >= 0)) continue;
+      const key = String(it.n).trim() + '|' + Math.round(+it.k || 0);
+      const t = (d.id || '') + String(it.t || '').padStart(14, '0');
+      const h = map.get(key);
+      if (!h) map.set(key, { n: String(it.n).trim(), k: Math.round(+it.k || 0), cnt: 1, last: d.id, t, meal: m, it });
+      else { h.cnt++; if (t > h.t) { h.t = t; h.last = d.id; h.meal = m; h.it = it; } }
+    }
+  }
+  S.hist = { pid, at: Date.now(), items: [...map.values()] };
+  if (sheet?.kind === 'food' && (sheet.mode === 'hist' || (sheet.mode === 'db' && !sheet.grp && !sheet.pick))) redrawFood();
+}
+function histSorted(by) { const L = [...(histItems() || [])]; return by === 'cnt' ? L.sort((x, y) => y.cnt - x.cnt || y.t.localeCompare(x.t)) : L.sort((x, y) => y.t.localeCompare(x.t)); }
+function histBtn(h) { const i = (histItems() || []).indexOf(h); return `<button type="button" data-act="hPick" data-i="${i}">⭐ ${esc(h.n)} <span class="xs muted">· ${n0(h.k)} kcal · กิน ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)}</span></button>`; }
+function histStripHtml() {
+  const L = histItems();
+  if (!L) return `<div class="xs muted">⭐ กำลังโหลดอาหารที่เคยทาน…</div>`;
+  if (!L.length) return '';
+  const top = histSorted('cnt').slice(0, 6);
+  return `<div class="between"><b class="small">⭐ กินบ่อย แตะเพื่อเพิ่มซ้ำ</b><button class="btn sm ghost" data-act="fgo" data-v="hist">ดูทั้งหมด ›</button></div>
+    <div class="fstrip">${top.map(h => `<button type="button" class="chip" data-act="hPick" data-i="${L.indexOf(h)}">${esc(h.n.length > 26 ? h.n.slice(0, 25) + '…' : h.n)} · ${n0(h.k)}</button>`).join('')}</div>`;
+}
+const H_MUL = [[0.5, '½ ที่'], [1, '1 ที่'], [1.5, '1½ ที่'], [2, '2 ที่']];
+function histSheetBody() {
+  const s = sheet, L = histItems();
+  const h = s.hpick != null && L ? L[s.hpick] : null;
+  if (h) {
+    const m = s.hmul || 1;
+    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge"><b>⭐ ${esc(h.n)}</b>
+      <span class="xs muted">${h.it.qs ? esc(h.it.qs) + ' · ' : ''}กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)} (${esc(h.meal)})</span>
+      <div class="chips">${H_MUL.map(([v, l]) => `<button class="chip" data-act="hMul" data-v="${v}" aria-pressed="${v === m}">${l}</button>`).join('')}</div>
+      <div class="small">≈ <b>${n0((+h.it.k || 0) * m)} kcal</b> · P ${r1((+h.it.p || 0) * m)} · C ${r1((+h.it.c || 0) * m)} · F ${r1((+h.it.f || 0) * m)} g</div></section>
+      ${mealSel()}${photoPicker('รูปจาน (ไม่ใส่ก็ได้)')}
+      <button class="btn pri block" data-act="saveFood">บันทึก</button>`;
+  }
+  const by = s.hby || 'last', q = (s.q || '').trim().toLowerCase(), qn = normTh(q);
+  const items = L ? histSorted(by).filter(x => !q || x.n.toLowerCase().includes(q) || (qn && normTh(x.n).includes(qn))) : [];
+  return `${foodBack('หมวดอาหาร', 'fgo', '')}<h2 style="margin:-4px 0 0">⭐ อาหารที่เคยทาน</h2>
+    <p class="xs muted" style="margin:0">รวมจากบันทึกเดิม 90 วันล่าสุด กดแล้วเลือกปริมาณ ไม่ต้องถ่ายรูปใหม่</p>
+    <div class="chips">${[['last', 'ล่าสุด'], ['cnt', 'กินบ่อยสุด']].map(([k, l]) => `<button class="chip" data-act="hSort" data-v="${k}" aria-pressed="${k === by}">${l}</button>`).join('')}</div>
+    <label class="f">ค้นหาในที่เคยทาน<input class="in" id="fSearch" value="${esc(s.q || '')}" placeholder="เช่น กะเพรา" autocomplete="off"></label>
+    ${!L ? '<p class="small muted" style="margin:0">กำลังโหลด…</p>' : items.length ? `<div class="foodres tall">${items.slice(0, 80).map(x => histBtn(x)).join('')}</div>` : `<p class="small muted" style="margin:0">${L.length ? 'ไม่พบ ลองคำอื่น' : 'ยังไม่มีประวัติ บันทึกอาหารครั้งแรกแล้วจะขึ้นที่นี่อัตโนมัติ'}</p>`}`;
+}
+// ตัวรายการจากประวัติ: คัดลอกค่าเดิม (ไม่รวมรูปเก่า) แล้วคูณตามปริมาณที่เลือก
+function histItemOut(h, m) {
+  const { ph, t, by, rep, ...base } = h.it; const o = JSON.parse(JSON.stringify(base));
+  o.k = Math.round((+base.k || 0) * m); o.p = r1((+base.p || 0) * m); o.c = r1((+base.c || 0) * m); o.f = r1((+base.f || 0) * m);
+  if (m !== 1) { o.qs = `${base.qs || '1 ที่'} ×${m}`; if (+base.q) o.q = r1(+base.q * m); }
+  o.rep = 1; return o;
 }
 /* ---------- จานด่วน / ก๋วยเตี๋ยว: เลือกเหมือนสั่งที่ร้าน แอปคำนวณ kcal ให้ ---------- */
 const QK_DEF = { style: 'krapao', protein: 'porkmince', size: 1, oil: 1, rice: 'white', riceG: 200, ate: 100, egg: 'fried', eggN: 1, prikpla: 0 };
@@ -1224,6 +1341,7 @@ async function saveMix() {
   closeSheet(); toast(`บันทึก ${name} ${n0(r.k)} kcal${+st.fav ? ' · จำสูตรไว้แล้ว' : ''}`, 3500); render();
 }
 function qkNum(k, v) { return ['size', 'oil', 'riceG', 'ate', 'eggN', 'prikpla', 'sip', 'sugar', 'peanut', 'kakmoo', 'garlic'].includes(k) ? +v : v; }
+function fTop() { refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); const p = $('#sheetBody')?.parentElement; if (p) p.scrollTop = 0; }
 function redrawFood() { const y = $('#sheetBody')?.parentElement?.scrollTop; refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); const sh = $('#sheetBody')?.parentElement; if (sh && y != null) sh.scrollTop = y; }
 async function saveBuilt(el) {
   const s = sheet, kind = el.dataset.v, st = kind === 'quick' ? qkState() : ndState(), r = kind === 'quick' ? quickCalc(st) : noodleCalc(st), meal = $('#fMeal').value;
@@ -1461,7 +1579,11 @@ async function saveFood() {
     const n = $('#mfName').value.trim(); const k = num($('#mfK').value);
     if (!n || k == null) return toast('กรอกชื่ออาหารและแคลอรี');
     item = { n, k: Math.round(k), p: r1(num($('#mfP').value) || 0), c: r1(num($('#mfC').value) || 0), f: r1(num($('#mfF').value) || 0), src: 'manual' };
+  } else if (s.mode === 'hist') {
+    const h = histItems()?.[s.hpick]; if (!h) return toast('เลือกอาหารก่อน');
+    item = histItemOut(h, s.hmul || 1);
   } else {
+    if (!FOOD[s.pick]) return toast('เลือกอาหารก่อน');
     const f = FOOD[s.pick]; const qty = num($('#fQty').value) ?? f.d; const v = foodCalc(f, qty);
     item = { id: f.id, n: f.n, q: qty, qs: qty + ' ' + (f.u === 'g' ? 'g' : (f.un || '')), ...v };
   }
@@ -2901,8 +3023,24 @@ const ACTS = {
   openClientEx: el => { closeSheet(); return openClientEx(el.dataset.id, el.dataset.d); },
   water: async el => { const v = +el.dataset.v; await mutateDay(S.view, ui.date, d => { d.water = Math.max(0, (+d.water || 0) + v); }); render(); },
   rmFood: async el => { if (!confirm('ลบรายการนี้?')) return; const m = el.dataset.m, i = +el.dataset.i; await mutateDay(S.view, ui.date, d => { (d.meals[m] || []).splice(i, 1); }); render(); },
-  addFood: el => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: el.dataset.m, mode: 'db', q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); },
-  snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); },
+  addFood: el => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: el.dataset.m, mode: 'db', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); loadHist(); },
+  snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); loadHist(); },
+  // หมวดอาหาร: ไปหน้าแรก/หมวด/ที่เคยทาน/เครื่องมือ
+  fgo: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); const v = el.dataset.v || '';
+    Object.assign(sheet, { q: '', sub: '', pick: null, qty: null, hpick: null, hmul: 1 });
+    if (v === 'hist') { sheet.mode = 'hist'; sheet.grp = null; loadHist(); }
+    else if (['plate', 'label', 'manual'].includes(v)) { sheet.mode = v; sheet.grp = null; if (v === 'label') loadLabLib(); }
+    else { sheet.mode = 'db'; sheet.grp = v || null; if (v === 's711') loadLabLib(); }
+    fTop(); },
+  fBack: () => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); Object.assign(sheet, { mode: 'db', q: '', pick: null, qty: null }); fTop(); },
+  fSub: el => { sheet.sub = el.dataset.v || ''; redrawFood(); },
+  fUnpick: () => { sheet.pick = null; sheet.qty = null; fTop(); },
+  hPick: el => { Object.assign(sheet, { mode: 'hist', hpick: +el.dataset.i, hmul: 1 }); fTop(); },
+  hMul: el => { sheet.hmul = +el.dataset.v || 1; redrawFood(); },
+  hSort: el => { sheet.hby = el.dataset.v; redrawFood(); },
+  hUnpick: () => { sheet.hpick = null; fTop(); },
+  bfLoad: el => { const b = BUFFETS.find(x => x.k === el.dataset.k); if (!b) return; const st = mxState();
+    st.items = b.parts.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = 'บุฟเฟ่ต์' + b.n; st.ate = 100; st.cm = null; st.q = ''; st.fav = 0; sheet.mode = 'mix'; fTop(); },
   plAi: async () => {
     plRead(); const st = plState(), imgs = labImgs(), hint = (st.hint || '').trim();
     if (!imgs.length && !hint) return toast('ถ่ายรูปจาน หรือพิมพ์ว่ากินอะไรก่อน');
@@ -2994,7 +3132,7 @@ const ACTS = {
   saveMix: () => saveMix(),
   qkFrom: el => { const f = FOOD[el.dataset.id]; if (!f?.qk) return; sheet.qk = { ...qkState(), ...f.qk, size: 1, riceG: 200, rice: 'white', ate: 100, eggN: 1 }; sheet.mode = 'quick'; redrawFood(); },
   saveBuilt,
-  pickFood: el => { sheet.pick = el.dataset.id; sheet.qty = null; refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); $('#fQty')?.focus(); },
+  pickFood: el => { if (sheet.mode !== 'db') sheet.mode = 'db'; sheet.pick = el.dataset.id; sheet.qty = null; fTop(); },
   saveFood,
   setTrain: async el => {
     const v = el.dataset.v;

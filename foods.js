@@ -1,4 +1,5 @@
 import { cafeFoods } from './cafe.js?v=20261126a';
+import { MORE_FOODS } from './foods-more.js?v=20261127a';
 export const MEALS=['เช้า','กลางวัน','ว่าง','เย็น'];
 export const TH_DOW=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
 export const TH_M=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
@@ -801,6 +802,7 @@ FOODS.push(
 );
 FOODS.push(...NAMPRIK.map(x=>({id:x.id,n:`${x.n} (${x.un})`,u:'pc',un:x.un.split(' ')[0],d:1,k:x.k,p:x.p,c:x.c,f:x.f,cat:'น้ำพริก/ผักจิ้ม',al:x.al+' น้ำพริก ชุดน้ำพริก',np:1})));
 FOODS.push(...BAG.bases.map(b=>({id:'bg_'+b.k,n:`${b.n} · กับข้าวถุง ไม่รวมเนื้อสัตว์ (${b.inc})`,u:'g',d:b.d,k:b.k2,p:b.p,c:b.c,f:b.f,cat:'กับข้าวถุง (แกง/ต้ม)',al:b.al+' กับข้าวถุง แกงถุง อาหารถุง',bg:b.k})));
+FOODS.push(...MORE_FOODS.filter(x=>!FOODS.some(f=>f.id===x.id)));
 export const FOOD=Object.fromEntries(FOODS.map(f=>[f.id,f]));
 
 export const WORKOUT_TYPES=[['push','Push (ดัน) · อก ไหล่ หลังแขน'],['pull','Pull (ดึง) · หลัง สะบัก หน้าแขน'],['legs','Legs (ขา) + ทรงตัว'],['other','อื่น ๆ']];

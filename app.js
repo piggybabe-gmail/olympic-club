@@ -1,10 +1,10 @@
 // The Olympic Club by PT-Palm — แอปติดตามอาหารและการเทรน (ลูกค้า / เทรนเนอร์ / เจ้าของระบบ)
 import { firebaseConfig, OWNER_EMAIL, LOGIN_DOMAIN, RECAPTCHA_SITE_KEY } from './firebase-config.js?v=20260929b';
-import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GROUPS, MIX_SUM, MIX_ATE, CLEAN_MENUS, CLEAN_GROUPS, BAG, NAMPRIK, NP_SETS, quickCalc, noodleCalc, mpCalc, ktCalc, mixCalc, bagCalc, npCalc, frac, normTh } from './foods.js?v=20261127a';
+import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GROUPS, MIX_SUM, MIX_ATE, CLEAN_MENUS, CLEAN_GROUPS, BAG, NAMPRIK, NP_SETS, quickCalc, noodleCalc, mpCalc, ktCalc, mixCalc, bagCalc, npCalc, frac, normTh } from './foods.js?v=20261127b';
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261127e';
+const VER = '20261127f';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -909,7 +909,7 @@ const FG = [
   { k: 'home', ic: '🍳', n: 'อาหารทำเอง', d: 'วัตถุดิบ + มิกซ์เป็นจานเดียว', bg: '#D3F5E7', eg: 'อกไก่ ไข่ ข้าวกล้อง', cats: ['ไข่', 'ไก่', 'หมู', 'ปลา', 'กุ้ง/ทะเล', 'เนื้อวัว', 'เนื้อแปรรูป/ลูกชิ้น', 'ผัก', 'แป้ง', 'เส้น/บะหมี่กึ่งสำเร็จรูป', 'นม/โยเกิร์ต', 'ถั่ว', 'เมล็ด/ถั่ว', 'ไขมัน', 'เครื่องปรุง/น้ำสลัด', 'เสริม'], tools: [['mix', '🥣 ทำเอง · มิกซ์หลายวัตถุดิบ']] },
   { k: 's711', ic: '🏪', n: 'อาหารจาก 7-11', d: 'ข้าวกล่อง อกไก่ ซาลาเปา นม', bg: '#D3F5E7', eg: 'ซาลาเปา อกไก่ ข้าวกล่อง', cats: ['7-Eleven'], labels: 1, tools: [['label', '🏷️ สแกนฉลากสินค้า']] },
   { k: 'drink', ic: '🥤', n: 'เครื่องดื่ม', d: 'กาแฟ ชา นม น้ำผลไม้', bg: '#E4DCFF', eg: 'ลาเต้ ชาเขียว นม', cats: ['เครื่องดื่ม', 'คาเฟ่/เครื่องดื่ม', 'นม/โยเกิร์ต'], tools: [['cafe', '☕ ประกอบแก้วคาเฟ่ + ขนม']] },
-  { k: 'fried', ic: '🍤', n: 'อาหารทอด', d: 'ไก่ทอด หมูทอด กล้วยทอด', bg: '#FFF1C9', eg: 'ไก่ทอด ปาท่องโก๋', cats: ['ของทอด', 'กล้วยทอด/ของทอด', 'หมูปิ้ง/ข้าวเหนียว'], kw: /ทอด/, tools: [['kt', '🍌 ถุงกล้วยทอด/มันทอด'], ['mp', '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว']] },
+  { k: 'fried', ic: '🍤', n: 'อาหารทอด', d: 'KFC ไก่ทอด หมูทอด กล้วยทอด', bg: '#FFF1C9', eg: 'KFC อก น่อง ปีก', cats: ['KFC', 'ของทอด', 'กล้วยทอด/ของทอด', 'หมูปิ้ง/ข้าวเหนียว'], kw: /ทอด/, tools: [['kt', '🍌 ถุงกล้วยทอด/มันทอด'], ['mp', '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว']] },
   { k: 'buffet', ic: '🍽️', n: 'บุฟเฟ่ต์', d: 'ชาบู หมูกระทะ ปิ้งย่าง สลัดบาร์', bg: '#E4DCFF', eg: 'หมูสไลซ์ ซาชิมิ', cats: ['บุฟเฟ่ต์', 'ร้านสเต็ก/สลัดบาร์'], sets: 1 },
   { k: 'fruit', ic: '🍎', n: 'ผลไม้', d: 'ผลไม้สด นับลูกหรือชั่งกรัม', bg: '#D3F5E7', eg: 'ทุเรียน มะม่วง', cats: ['ผลไม้'] },
   { k: 'manual', ic: '✏️', n: 'กรอกเอง', d: 'รู้ค่า kcal อยู่แล้ว', bg: '#FFFFFF' }

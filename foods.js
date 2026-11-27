@@ -1,5 +1,5 @@
 import { cafeFoods } from './cafe.js?v=20261126a';
-import { MORE_FOODS } from './foods-more.js?v=20261127a';
+import { MORE_FOODS } from './foods-more.js?v=20261127b';
 export const MEALS=['เช้า','กลางวัน','ว่าง','เย็น'];
 export const TH_DOW=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
 export const TH_M=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];

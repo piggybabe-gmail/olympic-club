@@ -192,3 +192,6 @@ input[type=checkbox]{accent-color:var(--ink)}
 .fstrip .chip{flex:none;white-space:nowrap}
 .foodres.tall{max-height:none;overflow:visible}
 .foodres button .xs{display:inline}
+/* หน้าสแกน: ปุ่มถ่ายรูป (เปิดกล้องตรง) + เลือกจากอัลบั้ม */
+.campick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.campick .btn{min-height:56px;font-size:16px;padding:0 10px}

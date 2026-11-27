@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261127d';
+const VER = '20261127e';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -492,6 +492,17 @@ async function drawViewer() {
 }
 function navViewer(d) { const j = lb.i + d; if (j < 0 || j >= lb.ids.length) return; lb.i = j; drawViewer(); }
 function closeViewer() { document.getElementById('viewer')?.remove(); document.body.style.overflow = ''; }
+// หน้าสแกนรูปอาหาร/ฉลาก: ปุ่มเปิดกล้องตรง + ปุ่มเลือกจากอัลบั้ม
+function camPicker(what) {
+  return `<div class="campick"><label class="btn pri">${svg('cam', 20)} ถ่ายรูป${what}<input type="file" accept="image/*" capture="environment" hidden data-act="pickPhoto"></label><label class="btn ghost">🖼️ เลือกจากอัลบั้ม<input type="file" accept="image/*" multiple hidden data-act="pickPhoto"></label></div>
+    ${sheet?.ph?.length || sheet?.aiBusyImgs ? `<div class="thumbs" id="thumbs">${thumbsHtml(sheet?.ph, true)}${sheet?.aiBusyImgs ? '<div class="thumb" style="display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600">กำลังเก็บรูป…</div>' : ''}</div>` : ''}`;
+}
+// เปิดกล้องทันที (ต้องเรียกตอนผู้ใช้แตะปุ่ม) · บนคอมจะเปิดหน้าต่างเลือกไฟล์แทน
+function openCam() {
+  let i = document.getElementById('camIn');
+  if (!i) { i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment'); i.id = 'camIn'; i.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0'; i.dataset.act = 'pickPhoto'; document.body.appendChild(i); }
+  i.value = ''; try { i.click(); } catch (e) { console.warn('cam', e); }
+}
 function photoPicker(label = 'แนบรูป') {
   return `<div class="thumbs" id="thumbs">${thumbsHtml(sheet?.ph, true)}<label class="addthumb">${svg('cam', 22)}${label}<input type="file" accept="image/*" multiple hidden data-act="pickPhoto"></label></div>`;
 }
@@ -692,20 +703,40 @@ const AI_PROMPT = {
   plate: 'These photos show ONE meal the person ate: a plate, bowl or several dishes eaten together, usually Thai food. Estimate what the person eats. Split it into the main parts that matter for calories (rice or noodles, each meat/fish/egg/tofu, each side dish, vegetables, visible oil, sauce, dressing, curry or soup, drinks, desserts). Estimate grams from the plate or bowl size, utensils, hands and other objects in the photo; if nothing helps, use typical Thai portions. Include cooking oil in fried or stir-fried items. If a nutrition label is visible, use its printed numbers. Reply JSON: {"summary": one short Thai sentence saying what you see and what the user should double-check, "items": [{"name": short Thai name, "qty": Thai portion text such as "1 ทัพพี" or "1 ฟอง", "g": grams eaten as a number, or null for countable or packaged items, "kcal": number, "protein": grams, "carb": grams, "fat": grams, "conf": "h" if clearly visible or read from a label, "m" if the portion is estimated, "l" if hard to see or the ingredients are guessed, "note": short Thai note on your assumption such as "ผัดน้ำมัน 1 ช้อนโต๊ะ" or ""}]}. Numbers only, no units.',
   inbody: 'This is a body composition result sheet (e.g. InBody). Read only what is printed. Reply JSON: {"date": "YYYY-MM-DD" or null, "weight": kg, "smm": skeletal muscle mass kg, "fatKg": body fat mass kg, "fatPct": percent body fat, "bmr": kcal, "visceral": visceral fat level, "water": total body water kg}. Every value is a number or null. Never guess.'
 };
-async function aiRead(kind, dataUrl, extra = '') {
-  if (S.config.aiOn === false) throw new Error('เจ้าของระบบปิดการใช้ AI ไว้');
-  if (!fb.aiMod) {
+let aiInitP = null;
+function aiInit() {
+  if (fb.aiMod) return Promise.resolve();
+  return aiInitP || (aiInitP = (async () => {
     if (!fb.appCheck && RECAPTCHA_SITE_KEY) {
       const ac = await import(FBV + 'firebase-app-check.js');
       fb.appCheck = ac.initializeAppCheck(app, { provider: new ac.ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
     }
-    const m = await import(FBV + 'firebase-ai.js'); fb.aiMod = m; fb.ai = m.getAI(app, { backend: new m.GoogleAIBackend() }); }
-  const parts = [AI_PROMPT[kind] + (extra ? '\n' + extra : ''), ...[].concat(dataUrl).filter(Boolean).map(d => ({ inlineData: { data: d.split(',')[1], mimeType: 'image/jpeg' } }))];
+    const m = await import(FBV + 'firebase-ai.js'); fb.ai = m.getAI(app, { backend: new m.GoogleAIBackend() }); fb.aiMod = m;
+  })().catch(e => { aiInitP = null; throw e; }));
+}
+// เปิดหน้าสแกนแล้วเตรียม AI ไว้ก่อน (ระหว่างที่กำลังถ่ายรูป) · ไม่รอผล
+function aiWarm() { if (S.config.aiOn !== false && fb) aiInit().catch(() => { }); }
+// ย่อรูปเฉพาะที่ส่งให้ AI (รูปที่เก็บในแอปยังเป็นขนาดเดิม) · อัปโหลดเล็กลง = ตอบไวขึ้น
+const AI_MAX = { plate: 768, label: 1280, watch: 1024, inbody: 1400 };
+async function aiShrink(d, max) {
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = d; });
+    const sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); if (sc >= 1) return d;
+    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.78);
+  } catch (e) { return d; }
+}
+async function aiRead(kind, dataUrl, extra = '') {
+  if (S.config.aiOn === false) throw new Error('เจ้าของระบบปิดการใช้ AI ไว้');
+  const [, imgs] = await Promise.all([aiInit(), Promise.all([].concat(dataUrl).filter(Boolean).map(d => aiShrink(d, AI_MAX[kind] || 1024)))]);
+  const parts = [AI_PROMPT[kind] + (extra ? '\n' + extra : ''), ...imgs.map(d => ({ inlineData: { data: d.split(',')[1], mimeType: 'image/jpeg' } }))];
   const models = [S.config.aiModel || 'gemini-3.5-flash', 'gemini-3.5-flash-lite'].filter((m, i, a) => a.indexOf(m) === i);
+  const gc = () => fb.noThink ? { responseMimeType: 'application/json' } : { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'LOW' } };
   let r, lastErr;
   for (const name of models) {
     try {
-      r = await fb.aiMod.getGenerativeModel(fb.ai, { model: name, generationConfig: { responseMimeType: 'application/json' } }).generateContent(parts);
+      try { r = await fb.aiMod.getGenerativeModel(fb.ai, { model: name, generationConfig: gc() }).generateContent(parts); }
+      catch (e) { if (fb.noThink || !/think|\[400|invalid.?argument/i.test(e.message)) throw e; fb.noThink = true; r = await fb.aiMod.getGenerativeModel(fb.ai, { model: name, generationConfig: gc() }).generateContent(parts); }
       break;
     } catch (e) { lastErr = e; if (!/\[(429|500|503)|high demand|overloaded/i.test(e.message)) throw e; }
   }
@@ -1397,7 +1428,7 @@ function labSheetBody() {
     <section class="card gold-edge" style="gap:8px">
       <b>📷 ถ่ายฉลาก หรือหน้ากล่อง</b>
       <p class="xs muted" style="margin:0">ได้ค่าครบที่สุด: ถ่าย <b>ตาราง “ข้อมูลโภชนาการ”</b> ด้านหลัง/ข้างกล่อง (มีโปรตีน คาร์บ ไขมัน) · ฉลากหน้ากล่องแบบ หวาน มัน เค็ม มีแค่แคล น้ำตาล ไขมัน โซเดียม · แนบได้หลายรูปของสินค้าเดียวกัน · ไม่มีฉลาก ถ่ายรูปอาหารได้ AI จะประมาณให้</p>
-      ${photoPicker('ถ่าย/เลือกรูปฉลาก')}
+      ${camPicker('ฉลาก')}
       ${aiOff ? '<p class="xs muted" style="margin:0">เจ้าของระบบปิด AI ไว้ · กรอกตัวเลขจากฉลากด้านล่างเองได้ แอปคูณตามที่กินให้</p>'
         : imgs.length ? `<button class="btn gold block" data-act="labAi" ${st.busy ? 'disabled' : ''}>${svg('spark', 18)} ${st.busy ? 'AI กำลังอ่านฉลาก…' : has ? 'ให้ AI อ่านรูปทั้งหมดใหม่' : 'ให้ AI อ่านฉลาก'}</button>` : ''}
       ${st.msg ? `<p class="small" style="margin:0;${st.msgWarn ? 'color:#8A5A00' : ''}">${esc(st.msg)}</p>` : ''}
@@ -1486,7 +1517,7 @@ function plateSheetBody() {
     <section class="card gold-edge" style="gap:8px">
       <b>📷 ถ่ายรูปจาน ให้ AI ประมาณให้ก่อน</b>
       <p class="xs muted" style="margin:0">ใช้กับอาหารจานจริง ข้าวราด กับข้าว อาหารร้าน หรือทำเอง · ถ่ายจากด้านบนให้เห็นทั้งจาน มีช้อนหรือมือในรูปจะกะขนาดแม่นขึ้น · แนบได้หลายรูปของมื้อเดียวกัน · ของมีฉลากใช้แท็บ 📷 สแกนฉลาก</p>
-      ${photoPicker('ถ่าย/เลือกรูปจาน')}
+      ${camPicker('จาน')}
       <label class="f">บอกเพิ่มให้แม่นขึ้น (ไม่บังคับ)<textarea class="in" id="plHint" rows="2" placeholder="เช่น ข้าวครึ่งทัพพี ไม่กินหนัง ผัดน้ำมันน้อย กินไปครึ่งจาน">${esc(st.hint)}</textarea></label>
       ${aiOff ? '<p class="xs muted" style="margin:0">เจ้าของระบบปิด AI ไว้ · กด “+ เพิ่มรายการ” แล้วกรอกเองได้</p>'
         : `<button class="btn gold block" data-act="plAi" ${st.busy || (!imgs.length && !st.hint.trim()) ? 'disabled' : ''}>${svg('spark', 18)} ${st.busy ? 'AI กำลังดูจาน…' : n ? 'ประเมินใหม่ (ใช้รูปและข้อความล่าสุด)' : imgs.length ? 'ให้ AI ประเมิน' : 'ถ่ายรูป หรือพิมพ์ว่ากินอะไร'}</button>`}
@@ -1536,6 +1567,7 @@ function plApply(r) {
   st.msg = `ประมาณเสร็จแล้ว ${items.length} อย่าง · ตรวจและแก้ตัวเลขได้ทุกช่องก่อนบันทึก${low ? ` · ${low} อย่างติดป้าย “ควรตรวจ”` : ''}`; st.msgWarn = low ? 1 : 0;
 }
 async function savePlate() {
+  if (sheet?.phSaving) await sheet.phSaving;
   plRead();
   const s = sheet, st = plState(), meal = $('#fMeal').value, items = st.items.filter(x => (x.n || '').trim());
   if (!items.length) return toast('ยังไม่มีรายการ ให้ AI ประเมิน หรือกด + เพิ่มรายการ');
@@ -1553,6 +1585,7 @@ async function savePlate() {
   closeSheet(); toast(`บันทึก${out.length > 1 ? ` ${out.length} รายการ` : ` ${out[0].n}`} ${n0(K)} kcal ลงมื้อ${meal}แล้ว`, 3500); render();
 }
 async function saveLabel() {
+  if (sheet?.phSaving) await sheet.phSaving;
   labRead(); const s = sheet, st = s.lab, meal = $('#fMeal').value;
   const n = (st.n || '').trim(); const pk = labPack(st); const a = +st.ate || 0;
   if (!n) return toast('ใส่ชื่อสินค้า/อาหาร');
@@ -3024,14 +3057,14 @@ const ACTS = {
   water: async el => { const v = +el.dataset.v; await mutateDay(S.view, ui.date, d => { d.water = Math.max(0, (+d.water || 0) + v); }); render(); },
   rmFood: async el => { if (!confirm('ลบรายการนี้?')) return; const m = el.dataset.m, i = +el.dataset.i; await mutateDay(S.view, ui.date, d => { (d.meals[m] || []).splice(i, 1); }); render(); },
   addFood: el => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: el.dataset.m, mode: 'db', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); loadHist(); },
-  snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); loadHist(); },
+  snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); if (S.config.aiOn !== false) { aiWarm(); openCam(); } loadLabLib(); loadHist(); },
   // หมวดอาหาร: ไปหน้าแรก/หมวด/ที่เคยทาน/เครื่องมือ
   fgo: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); const v = el.dataset.v || '';
     Object.assign(sheet, { q: '', sub: '', pick: null, qty: null, hpick: null, hmul: 1 });
     if (v === 'hist') { sheet.mode = 'hist'; sheet.grp = null; loadHist(); }
     else if (['plate', 'label', 'manual'].includes(v)) { sheet.mode = v; sheet.grp = null; if (v === 'label') loadLabLib(); }
     else { sheet.mode = 'db'; sheet.grp = v || null; if (v === 's711') loadLabLib(); }
-    fTop(); },
+    fTop(); if ((v === 'plate' || v === 'label') && S.config.aiOn !== false) { aiWarm(); openCam(); } },
   fBack: () => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); Object.assign(sheet, { mode: 'db', q: '', pick: null, qty: null }); fTop(); },
   fSub: el => { sheet.sub = el.dataset.v || ''; redrawFood(); },
   fUnpick: () => { sheet.pick = null; sheet.qty = null; fTop(); },
@@ -3042,7 +3075,7 @@ const ACTS = {
   bfLoad: el => { const b = BUFFETS.find(x => x.k === el.dataset.k); if (!b) return; const st = mxState();
     st.items = b.parts.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = 'บุฟเฟ่ต์' + b.n; st.ate = 100; st.cm = null; st.q = ''; st.fav = 0; sheet.mode = 'mix'; fTop(); },
   plAi: async () => {
-    plRead(); const st = plState(), imgs = labImgs(), hint = (st.hint || '').trim();
+    plRead(); const st = plState(), imgs = sheet.aiImgs || labImgs(), hint = (st.hint || '').trim(); sheet.aiImgs = null;
     if (!imgs.length && !hint) return toast('ถ่ายรูปจาน หรือพิมพ์ว่ากินอะไรก่อน');
     st.busy = 1; st.msg = ''; redrawFood();
     const extra = [hint ? `Note from the person who ate it (trust this over the photo): ${hint}` : '', st.items.length ? `Your previous estimate, which the person wants corrected: ${st.items.map(x => `${x.n} ${plDesc(x)} ${n0(x.k)} kcal`).join('; ')}` : ''].filter(Boolean).join('\n');
@@ -3054,9 +3087,9 @@ const ACTS = {
   plAdd: () => { plRead(); const st = plState(), it = { n: '', q0: '', g: null, m: 1, k: 0, p: 0, c: 0, f: 0, conf: '', note: '', e: null }; plRebase(it); st.items.push(it); redrawFood(); const r = $(`#plr_${st.items.length - 1} input`); if (r) r.focus(); },
   plMode: el => { plRead(); plState().mode = el.dataset.v; redrawFood(); },
   savePlate: () => savePlate(),
-  foodMode: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); sheet.mode = el.dataset.v; if (sheet.mode === 'label') loadLabLib(); refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); },
+  foodMode: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); sheet.mode = el.dataset.v; if (sheet.mode === 'label') loadLabLib(); refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); if ((sheet.mode === 'plate' || sheet.mode === 'label') && S.config.aiOn !== false && !labImgs().length) { aiWarm(); openCam(); } },
   labAi: async () => {
-    labRead(); const st = labState(), imgs = labImgs(); if (!imgs.length) return toast('ถ่ายหรือเลือกรูปฉลากก่อน');
+    labRead(); const st = labState(), imgs = sheet.aiImgs || labImgs(); sheet.aiImgs = null; if (!imgs.length) return toast('ถ่ายหรือเลือกรูปฉลากก่อน');
     st.busy = 1; st.msg = ''; redrawFood();
     try { labApply(await aiRead('label', imgs)); }
     catch (err) { console.error(err); st.msg = 'AI อ่านไม่สำเร็จ (' + (err.message || err).toString().slice(0, 60) + ') · กรอกเองได้เลย'; st.msgWarn = 1; }
@@ -3244,7 +3277,7 @@ const ACTS = {
   },
   backup: el => runBackup(el.dataset.v),
   rmBody: async el => { if (!confirm('ลบรายการนี้?')) return; await fb.deleteDoc(D('people', S.view, 'body', el.dataset.id)); render(); },
-  rmPhoto: el => { const i = +el.dataset.i; if (sheet?.ph && sheet.kind === 'food' && sheet.mode === 'label') { labRead(); sheet.ph.splice(i, 1); redrawFood(); } else if (sheet?.ph) { sheet.ph.splice(i, 1); $('#thumbs').outerHTML = photoPickerKeep(); fillThumbs($('#sheetBody')); } else if (ui.log) { logForm(); const [gone] = ui.log.ph.splice(i, 1); if (ui.log.newVids?.includes(gone)) { ui.log.newVids = ui.log.newVids.filter(x => x !== gone); dropVideo(gone); } render(); } },
+  rmPhoto: el => { const i = +el.dataset.i; if (sheet?.ph && sheet.kind === 'food' && sheet.mode === 'label') { labRead(); sheet.ph.splice(i, 1); redrawFood(); } else if (sheet?.ph && sheet.kind === 'food' && sheet.mode === 'plate') { plRead(); sheet.ph.splice(i, 1); redrawFood(); } else if (sheet?.ph) { sheet.ph.splice(i, 1); $('#thumbs').outerHTML = photoPickerKeep(); fillThumbs($('#sheetBody')); } else if (ui.log) { logForm(); const [gone] = ui.log.ph.splice(i, 1); if (ui.log.newVids?.includes(gone)) { ui.log.newVids = ui.log.newVids.filter(x => x !== gone); dropVideo(gone); } render(); } },
   viewPhoto: el => openViewer((el.dataset.set || el.dataset.id).split(',').filter(Boolean), +el.dataset.i || 0),
   lbBg: () => {},
   lbClose: () => closeViewer(),
@@ -3327,6 +3360,20 @@ async function onChange(e) {
     return;
   }
   if (el.id === 'fMeal' && sheet) { sheet.meal = el.value; return; }
+  if (el.dataset?.act === 'pickPhoto' && el.files?.length && sheet?.kind === 'food' && (sheet.mode === 'plate' || sheet.mode === 'label') && S.config.aiOn !== false) {
+    const pid = S.view, files = [...el.files], mode = sheet.mode; el.value = '';
+    toast('กำลังเตรียมรูป…', 4000);
+    const ds = []; for (const f of files) { try { ds.push(await compress(f)); } catch (err) { console.error(err); } }
+    if (!ds.length || !sheet) return toast('อ่านรูปไม่สำเร็จ ลองถ่ายใหม่');
+    mode === 'plate' ? plRead() : labRead();
+    sheet.aiImgs = [...labImgs(), ...ds].slice(-3); sheet.aiBusyImgs = ds.length;
+    const sh = sheet;
+    sh.phSaving = (async () => { for (const d of ds) { try { const id = await savePhoto(pid, d); sh.ph.push(id); (sh.imgMap = sh.imgMap || {})[id] = d; } catch (err) { console.error(err); toast('เก็บรูปไม่สำเร็จ แต่ AI ยังอ่านต่อได้'); } } sh.aiBusyImgs = 0; })();
+    toast(mode === 'plate' ? 'AI กำลังดูจาน…' : 'AI กำลังอ่านฉลาก…', 3000);
+    await Promise.all([sh.phSaving, mode === 'plate' ? ACTS.plAi() : ACTS.labAi()]);
+    if (sheet === sh && sheet.mode === mode) { redrawFood(); fillThumbs($('#sheetBody')); }
+    return;
+  }
   if (el.dataset?.act === 'pickPhoto' && el.files?.length) {
     const pid = S.view; const files = [...el.files]; toast('กำลังแนบรูป…', 8000);
     for (const f of files) { try { const d = await compress(f); const id = await savePhoto(pid, d); sheet.ph.push(id); sheet.lastImg = d; if (sheet.kind === 'food') (sheet.imgMap = sheet.imgMap || {})[id] = d; } catch (err) { console.error(err); toast('แนบรูปไม่สำเร็จ'); } }

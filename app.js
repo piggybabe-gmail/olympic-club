@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, QUICK, NOODLE, MOOPING, KTOD, MIX_GROUPS, MIX
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261116b';
+const VER = '20261127c';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -89,6 +89,10 @@ const P = {
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
   spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z'
 };
+// แก๊งสัตว์ออกกำลังกาย (ธีมการ์ตูน)
+const ANI = { swim: ['penguin', 'swim'], walk: ['rabbit', 'run'], bike: ['rabbit', 'run'], yoga: ['rabbit', 'run'], class: ['cat', 'lift'], pt: ['cat', 'lift'], coach: ['cat', 'lift'], weights: ['cat', 'lift'], other: ['bear', 'coach'] };
+const ani = (n, s = 46) => `<img src="img/${n}.svg?v=1" width="${s}" height="${s}" alt="" aria-hidden="true">`;
+const actAv = a => { const x = ANI[a.type] || (a.source === 'coach' ? ANI.coach : ANI.other); return `<span class="av ${x[1]}">${ani(x[0])}</span>`; };
 const svg = (k, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k]}"/></svg>`;
 const TABS = {
   member: [['today', 'วันนี้', 'plate'], ['exercise', 'ออกกำลัง', 'dumb'], ['body', 'ร่างกาย', 'chart'], ['coach', 'โค้ช', 'cal'], ['more', 'เพิ่มเติม', 'more']],
@@ -165,6 +169,7 @@ function secondaryAuth() {
 function renderLogin(msg = '') {
   $('#tabbar').hidden = true; $('#viewing').hidden = true;
   setMain(`<section class="card login">
+    <div class="gang">${ani('cat', 64)}${ani('penguin', 64)}${ani('rabbit', 64)}${ani('bear', 64)}</div>
     <h1>เข้าสู่ระบบ</h1>
     <p class="small muted">ใช้ชื่อผู้ใช้และรหัสผ่านที่โค้ชหรือเจ้าของระบบให้ไว้</p>
     ${msg ? `<div class="warn">${esc(msg)}</div>` : ''}
@@ -768,16 +773,17 @@ async function renderToday(pid) {
       <button class="btn sm ghost" data-act="addFood" data-m="${m}">+ เพิ่ม${m}</button></div>`;
   }).join('');
   setMain(`
+    ${isStaff() ? '' : `<div class="hello">${ani('cat', 60)}<div class="t"><b>สวัสดี ${esc(p?.name || '')}!</b><span>${p?.trainerName ? 'โค้ช ' + esc(p.trainerName) + ' · ' : ''}วันนี้สู้ ๆ นะ</span></div></div>`}
     ${dateNav(ui.date, 'dayNav')}
     <section class="card dark" aria-label="สรุปพลังงาน">
-      ${goal != null ? `<div class="between"><div><div class="small muted">เหลือกินได้อีก</div><span class="big ${remain < 0 ? '' : 'gold'}" style="${remain < 0 ? 'color:#F59E6B' : ''}">${n0(remain)}</span> <span class="muted">kcal</span></div><div class="xs muted" style="text-align:right">กินไปแล้ว ${pct}%<br>ของงบวันนี้</div></div>
+      ${goal != null ? `<div class="between"><div><div class="small muted">เหลือกินได้อีก</div><span class="big ${remain < 0 ? '' : 'gold'}" style="${remain < 0 ? 'color:#A63A16' : ''}">${n0(remain)}</span> <span class="muted">kcal</span></div><div class="xs muted" style="text-align:right">กินไปแล้ว ${pct}%<br>ของงบวันนี้</div></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="grid3"><div><div class="xs muted">เป้าหมาย</div><b>${n0(goal)}</b></div><div><div class="xs muted">− กินไป</div><b style="color:#F0D48E">${n0(tot.k)}</b></div><div><div class="xs muted">${addBurn ? '+ เผาผลาญ' : 'เผาผลาญ (ไม่นับคืน)'}</div><b style="color:#A9CBEE">${n0(burn)}</b></div></div>`
+      <div class="grid3"><div><div class="xs muted">เป้าหมาย</div><b>${n0(goal)}</b></div><div><div class="xs muted">− กินไป</div><b>${n0(tot.k)}</b></div><div><div class="xs muted">${addBurn ? '+ เผาผลาญ' : 'เผาผลาญ (ไม่นับคืน)'}</div><b style="color:#0F6B45">${n0(burn)}</b></div></div>`
       : `<div><div class="small muted">กินไปแล้ว</div><span class="big gold">${n0(tot.k)}</span> <span class="muted">kcal</span></div><div class="small muted">เผาผลาญ ${n0(burn)} kcal · โค้ชยังไม่ได้ตั้งเป้าหมาย</div>`}
       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-act="snapFood">📷 ถ่ายรูปอาหาร</button>${isStaff() ? `<button class="btn sm gold" data-act="editTargets">ตั้งเป้าหมาย</button>` : ''}</div>
     </section>
     ${trainHtml}
-    <section class="grid3" aria-label="สารอาหาร">${macro('โปรตีน', tot.p, G.p, '#1D3A5C')}${macro('คาร์บ', tot.c, G.c, '#B8862B')}${macro('ไขมัน', tot.f, G.f, '#7A6A58')}</section>
+    <section class="grid3" aria-label="สารอาหาร">${macro('โปรตีน', tot.p, G.p, '#FF7A59')}${macro('คาร์บ', tot.c, G.c, '#FFC93C')}${macro('ไขมัน', tot.f, G.f, '#B9A5FF')}</section>
     <section class="card" aria-label="น้ำ"><div class="row"><div class="grow" style="flex:1"><b>น้ำ ${r1(water / 1000)}</b> <span class="muted">/ ${r1(wGoal / 1000)} ลิตร</span><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, Math.round(water / wGoal * 100))}%"></i></div></div><button class="btn sm ghost" data-act="water" data-v="-250" aria-label="ลดน้ำ 250 มล.">−</button><button class="btn sm" data-act="water" data-v="250">+250 มล.</button></div></section>
     <section aria-label="มื้ออาหาร" style="display:flex;flex-direction:column;gap:8px"><h2>มื้ออาหาร</h2><div class="list">${mealRows}</div></section>
     ${noteCard(pid, day, tot, G, goal != null ? goal + (addBurn ? burn : 0) : null)}
@@ -1478,13 +1484,13 @@ async function renderExercise(pid) {
     <div class="between"><h1>ออกกำลังกาย</h1><div class="row"><button class="iconbtn" data-act="exWeek" data-d="-7" aria-label="สัปดาห์ก่อน">‹</button><button class="iconbtn" data-act="exWeek" data-d="7" aria-label="สัปดาห์ถัดไป">›</button></div></div>
     <nav class="week" aria-label="เลือกวัน">${days.map(d => { const has = acts.some(a => a.date === d); const ap = planned.some(s => s.date === d);
       return `<button class="day ${ap ? 'appt' : ''}" data-act="exDay" data-v="${d}" aria-pressed="${d === ui.exDate}"><small>${TH_D[dowOf(d)]}</small><b>${+d.slice(8)}</b><em>${ap ? 'นัด' : has ? 'ทำแล้ว' : ''}</em></button>`; }).join('')}</nav>
-    <section class="card"><div class="small muted">เผาผลาญ${thDate(ui.exDate, true)}</div><div><span class="big blue">${n0(burn)}</span> <span class="muted">kcal</span></div><div class="small muted">${dayActs.length} กิจกรรม · ${n0(mins)} นาที · นำไปคำนวณในหน้าแรกให้อัตโนมัติ</div></section>
+    <section class="card" style="flex-direction:row;align-items:center;gap:12px;background:#D3F5E7">${ani('rabbit', 68)}<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><div class="small muted">เผาผลาญ${thDate(ui.exDate, true)}</div><div><span class="big blue">${n0(burn)}</span> <span class="muted">kcal</span></div><div class="small muted">${dayActs.length} กิจกรรม · ${n0(mins)} นาที · นำไปคำนวณในหน้าแรกให้อัตโนมัติ</div></div></section>
     ${painWeek(acts)}
     <section style="display:flex;flex-direction:column;gap:8px"><h2>กิจกรรม</h2>
-      ${dayActs.length ? `<div class="list">${dayActs.map(a => `<div class="li"><div class="grow"><b>${esc(a.name || ACT[a.type]?.[0] || 'กิจกรรม')}</b><div class="small muted">${n0(a.min)} นาที · ${a.source === 'coach' ? 'บันทึกโดยโค้ช' : 'บันทึกเอง'}${clipTag(a.ph)}</div>
+      ${dayActs.length ? `<div class="list">${dayActs.map(a => `<div class="li" style="align-items:flex-start">${actAv(a)}<div class="grow"><b>${esc(a.name || ACT[a.type]?.[0] || 'กิจกรรม')}</b><div class="small muted">${n0(a.min)} นาที · ${a.source === 'coach' ? 'บันทึกโดยโค้ช' : 'บันทึกเอง'}${clipTag(a.ph)}</div>
         ${a.ph?.length ? `<div class="thumbs" style="margin-top:6px">${thumbsHtml(a.ph)}</div>` : ''}${rptHtml(a)}
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${a.source === 'coach' ? `<button class="btn sm ghost" data-act="tab" data-v="workouts">ดูผลการเทรน</button>` : ''}${rptButtons(a)}</div></div>
-        <b class="blue">${n0(a.kcal)}</b>${(a.source !== 'coach' || isStaff()) ? `<button class="iconbtn" data-act="rmAct" data-id="${a.id}" aria-label="ลบกิจกรรม">${svg('trash', 18)}</button>` : ''}</div>`).join('')}</div>` : '<p class="small muted" style="margin:0">ยังไม่มีกิจกรรมในวันนี้</p>'}
+        <b class="blue">${n0(a.kcal)}</b>${(a.source !== 'coach' || isStaff()) ? `<button class="iconbtn" data-act="rmAct" data-id="${a.id}" aria-label="ลบกิจกรรม">${svg('trash', 18)}</button>` : ''}</div>`).join('')}</div>` : `<div class="row" style="gap:10px;flex-wrap:nowrap">${ani('penguin', 56)}<span class="small muted">ยังไม่มีกิจกรรมในวันนี้ ไปขยับกันหน่อยไหม</span></div>`}
     </section>
     ${next ? `<section class="card dark"><div class="between"><div><div class="xs muted">นัดเทรนถัดไป</div><b>${thDate(next.date)} · ${esc(next.time)} · ${esc(next.type)}</b></div><span class="tag gold">${esc(next.trainerName || 'โค้ช')}</span></div></section>` : ''}
     <button class="btn gold block" data-act="addAct">+ เพิ่มกิจกรรม</button>
@@ -1595,7 +1601,7 @@ function rptButtons(a) {
 function painWeek(acts) {
   const ps = acts.filter(a => a.painTxt);
   if (!ps.length) return '';
-  return `<section class="card" style="background:#FBF3EE;border:1px solid #F1D3C2"><b class="alert">⚠️ อาการเจ็บในสัปดาห์นี้ (${ps.length})</b>
+  return `<section class="card" style="background:#FFE9E1"><b class="alert">⚠️ อาการเจ็บในสัปดาห์นี้ (${ps.length})</b>
     ${ps.map(a => `<button class="li" style="width:100%;border:none;background:transparent;text-align:left;cursor:pointer;padding:6px 0;min-height:0;flex-direction:column;align-items:stretch;gap:2px" data-act="exDay" data-v="${a.date}"><span class="small"><b>${thDate(a.date)}</b> · ${esc(a.name || '')}</span><span class="small">${esc(a.painTxt)}</span><span class="xs ${a.coachReply ? 'blue' : 'alert'}">${a.coachReply ? '✓ โค้ชตอบแล้ว' : 'ยังไม่ได้ตอบ'}</span></button>`).join('')}</section>`;
 }
 async function openRpt(id) {
@@ -1666,14 +1672,14 @@ async function renderWorkouts(pid) {
     ${sel.note ? `<section class="card sand"><b class="xs" style="color:#5E440D">โน้ตจากโค้ช</b><span>${esc(sel.note)}</span></section>` : ''}
     ${sel.ph?.length ? `<div class="thumbs">${thumbsHtml(sel.ph)}</div>` : ''}
     ${mv ? `<section class="card dark"><div class="between"><b>พัฒนาการ</b><select class="in" style="max-width:60%;min-height:40px" data-act="wkMove" aria-label="เลือกท่า">${allMoves.map(m => `<option ${m === mv ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
-      <span class="xs muted">น้ำหนักสูงสุดในแต่ละครั้งที่โค้ชบันทึก (kg${pts.length ? ` · ล่าสุด ${wText(pts[pts.length - 1].v)}` : ''})</span>${lineChart(pts, '#F0C24B', true)}</section>` : ''}`);
+      <span class="xs muted">น้ำหนักสูงสุดในแต่ละครั้งที่โค้ชบันทึก (kg${pts.length ? ` · ล่าสุด ${wText(pts[pts.length - 1].v)}` : ''})</span>${lineChart(pts, '#1E2235', true)}</section>` : ''}`);
   fillThumbs();
 }
 function lineChart(pts, color, dark) {
   if (!pts.length) return '<p class="small muted" style="margin:0">ยังไม่มีข้อมูลพอทำกราฟ</p>';
   const W = 320, H = 130, pad = 18; const vs = pts.map(p => p.v); const lo = Math.min(...vs), hi = Math.max(...vs); const span = hi - lo || 1;
   const x = i => pts.length === 1 ? W / 2 : pad + i * (W - 2 * pad) / (pts.length - 1); const y = v => H - pad - (v - lo) / span * (H - 2 * pad);
-  const grid = dark ? '#33475E' : '#EFEAE0'; const txt = dark ? '#C9D3DF' : '#5E6470';
+  const grid = dark ? '#FFFFFF' : '#EFE7D6'; const txt = dark ? '#3A3F55' : '#4A5068';
   return `<svg class="chart" viewBox="0 0 ${W} ${H + 18}" role="img" aria-label="กราฟ ${pts.map(p => thDate(p.d) + ' ' + r1(p.v)).join(', ')}">
     <path d="M0 ${pad}H${W} M0 ${H / 2}H${W} M0 ${H - pad}H${W}" stroke="${grid}"/>
     <polyline points="${pts.map((p, i) => x(i) + ',' + y(p.v)).join(' ')}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
@@ -1690,7 +1696,7 @@ async function renderBody(pid) {
   const wd = w.length > 1 ? w[w.length - 1].v - w[0].v : null;
   setMain(`<h1>ร่างกาย</h1>
     <div class="grid2"><button class="btn gold" data-act="tab" data-v="progress">${svg('chart', 18)} สรุปความคืบหน้า</button><button class="btn pri" data-act="tab" data-v="plan">${svg('spark', 18)} วิเคราะห์ InBody · แผนเดือนหน้า</button></div>
-    <section class="card"><div class="between"><b>น้ำหนัก</b>${wd != null ? `<span class="small blue"><b>${wd >= 0 ? '+' : ''}${r1(wd)} kg</b> <span class="xs muted">(${wd >= 0 ? '+' : ''}${lbOf(wd)} lb)</span></span>` : ''}</div>${lineChart(w, '#1D3A5C')}${w.length ? `<p class="xs muted" style="margin:0">ล่าสุด ${kgTxt(w[w.length - 1].v)}</p>` : ''}</section>
+    <section class="card"><div class="between"><b>น้ำหนัก</b>${wd != null ? `<span class="small blue"><b>${wd >= 0 ? '+' : ''}${r1(wd)} kg</b> <span class="xs muted">(${wd >= 0 ? '+' : ''}${lbOf(wd)} lb)</span></span>` : ''}</div>${lineChart(w, '#1F5F8B')}${w.length ? `<p class="xs muted" style="margin:0">ล่าสุด ${kgTxt(w[w.length - 1].v)}</p>` : ''}</section>
     <section class="card"><div class="between"><b>ผลสแกนล่าสุด</b><span class="xs muted">${last ? thDate(last.date) : ''}</span></div>
       ${last ? `<div class="grid3">${cell('น้ำหนัก', 'weight', ' kg')}${cell('กล้ามเนื้อ SMM', 'smm', ' kg')}${cell('ไขมัน', 'fatPct', '%')}</div>${last.ph?.length ? `<div class="thumbs">${thumbsHtml(last.ph)}</div>` : ''}` : '<p class="small muted" style="margin:0">ยังไม่มีผลสแกน กด “เพิ่มผลสแกน” แล้วแนบใบ InBody ได้เลย</p>'}</section>
     ${measCard(rows)}
@@ -1882,7 +1888,7 @@ async function renderProgress(pid) {
       ${head('รอบเอว', waG ? `${sgn(waG.b.v - waG.a.v)} cm` : '—', waG ? `${sgn((waG.b.v - waG.a.v) / IN)} นิ้ว · ตอนนี้ ${r1(waG.b.v)} cm` : '', waG ? pgTone('waist', waG.b.v - waG.a.v) : '')}
       ${head('สัดส่วนเอว/สะโพก', whrB != null ? String(whrB) : '—', whrA != null ? `จาก ${whrA} · ยิ่งต่ำยิ่งดี` : 'ต้องมีทั้งเอวและสะโพก', whrA != null ? pgTone('waist', whrB - whrA) : '')}
     </div>
-    <section class="card dark"><b>อ่านผล และสิ่งที่ควรปรับ</b>${ins.map(x => `<div class="row" style="align-items:flex-start;flex-wrap:nowrap;gap:10px"><b class="${icon[x.tone][0]}" style="width:22px;text-align:center;font-size:16px">${icon[x.tone][1]}</b><div><b class="small">${esc(x.title)}</b><div class="xs" style="color:#C9D3DF">${esc(x.txt)}</div></div></div>`).join('')}</section>
+    <section class="card dark"><b>อ่านผล และสิ่งที่ควรปรับ</b>${ins.map(x => `<div class="row" style="align-items:flex-start;flex-wrap:nowrap;gap:10px"><b class="${icon[x.tone][0]}" style="width:22px;text-align:center;font-size:16px">${icon[x.tone][1]}</b><div><b class="small">${esc(x.title)}</b><div class="xs" style="color:#3A3F55">${esc(x.txt)}</div></div></div>`).join('')}</section>
     ${table('สัดส่วน (สายวัด)', circRows)}
     ${table('น้ำหนักและองค์ประกอบร่างกาย', compRows)}
     <section class="card"><b>พฤติกรรมช่วงนี้</b><div class="grid2">
@@ -1891,7 +1897,7 @@ async function renderProgress(pid) {
       ${head('โปรตีนเฉลี่ย/วัน', beh.prot != null ? n0(beh.prot) + ' g' : '—', beh.goalP ? `เป้า ${n0(beh.goalP)} g` : '')}
       ${head('ออกกำลัง/สัปดาห์', r1(beh.actsWk + beh.coachWk) + ' ครั้ง', `เทรนกับโค้ช ${beh.coach} ครั้ง · เผา ${n0(beh.burnWk)} kcal/สัปดาห์`)}
     </div></section>
-    ${gk ? `<section class="card"><div class="between"><b>กราฟทีละจุด</b><select class="in" style="max-width:55%;min-height:40px" data-act="pgK" aria-label="เลือกจุดที่วัด">${keysWithData.map(([k, l]) => `<option value="${k}" ${k === gk ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${lineChart(gpts, '#1D3A5C')}<p class="xs muted" style="margin:0">หน่วย ${CIRC.some(([k]) => k === gk) ? 'cm' : (PG_COMP.find(([k]) => k === gk) || [])[2] || ''} · ${gpts.length} ครั้งล่าสุด</p></section>` : ''}
+    ${gk ? `<section class="card"><div class="between"><b>กราฟทีละจุด</b><select class="in" style="max-width:55%;min-height:40px" data-act="pgK" aria-label="เลือกจุดที่วัด">${keysWithData.map(([k, l]) => `<option value="${k}" ${k === gk ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${lineChart(gpts, '#1F5F8B')}<p class="xs muted" style="margin:0">หน่วย ${CIRC.some(([k]) => k === gk) ? 'cm' : (PG_COMP.find(([k]) => k === gk) || [])[2] || ''} · ${gpts.length} ครั้งล่าสุด</p></section>` : ''}
     <p class="xs muted center">อ่านผลอัตโนมัติจากตัวเลขที่บันทึก ใช้ประกอบการคุยกับโค้ช ไม่ใช่คำวินิจฉัยทางการแพทย์</p>`);
 }
 
@@ -2127,7 +2133,7 @@ async function renderPlan(pid) {
     const tb = await planBehavior(pid, active.start, today);
     const left = daysBetween(today, active.nextScan);
     const bar = (label, act, plan, unit, mode) => { if (plan == null) return ''; const pct = act == null ? 0 : Math.min(100, Math.round(act / plan * 100)); const ok = act != null && (mode === 'le' ? act <= plan * 1.07 : act >= plan * 0.9);
-      return `<div><div class="between small"><span>${label}</span><b class="${act == null ? 'muted' : ok ? 'pg-good' : 'pg-bad'}">${act == null ? '—' : n0(act)} / ${n0(plan)} ${unit}</b></div><div style="height:8px;border-radius:4px;background:#EFEAE0;overflow:hidden"><div style="height:100%;width:${pct}%;background:${ok ? '#2E8B57' : '#E0A526'}"></div></div></div>`; };
+      return `<div><div class="between small"><span>${label}</span><b class="${act == null ? 'muted' : ok ? 'pg-good' : 'pg-bad'}">${act == null ? '—' : n0(act)} / ${n0(plan)} ${unit}</b></div><div style="height:8px;border-radius:4px;background:#EFEAE0;overflow:hidden"><div style="height:100%;width:${pct}%;background:${ok ? '#43D19E' : '#FFC93C'}"></div></div></div>`; };
     trackHtml = `<section class="card"><div class="between"><b>ติดตามแผนรอบนี้</b><span class="xs muted">เริ่ม ${thDate(active.start)} · ${active.by ? 'ตั้งโดย ' + esc(active.by) : ''}</span></div>
       <p class="small" style="margin:0">${left > 0 ? `อีก <b>${left} วัน</b> ถึงวัด InBody ครั้งหน้า (${thDate(active.nextScan, true)})` : left === 0 ? '<b>วันนี้</b> ครบกำหนดวัด InBody ครั้งหน้า' : `<b class="pg-bad">เลยกำหนดวัด InBody มา ${-left} วัน</b> วัดแล้วเพิ่มผลสแกนที่แท็บร่างกาย`}</p>
       <div style="display:flex;flex-direction:column;gap:10px">
@@ -2145,8 +2151,8 @@ async function renderPlan(pid) {
   const fpCls = fp == null || !fr ? '' : fp <= fr[1] ? 'pg-good' : 'pg-bad';
   const bmi = num(info.height) && L.weight ? L.weight / Math.pow(num(info.height) / 100, 2) : null;
   const R = an.res; const dl = (v, dir, u = 'kg') => v == null ? '—' : `<b class="${Math.abs(v) < 0.05 ? 'muted' : v * dir > 0 ? 'pg-good' : 'pg-bad'}">${sgn(v)}</b> <span class="xs">${u}</span>`;
-  const resHtml = R ? `<section class="card dark"><div class="between"><b>เทียบกับครั้งก่อน</b><span class="xs" style="color:#C9D3DF">${thDate(P.date)} → ${thDate(L.date)} · ${R.days} วัน</span></div>
-      <div class="row" style="align-items:flex-start;flex-wrap:nowrap;gap:10px"><b class="${tone[R.tone][0]}" style="width:22px;text-align:center;font-size:18px;flex:none">${tone[R.tone][1]}</b><div><b>${esc(R.title)}</b><div class="xs" style="color:#C9D3DF">${esc(R.txt)}</div></div></div>
+  const resHtml = R ? `<section class="card dark"><div class="between"><b>เทียบกับครั้งก่อน</b><span class="xs" style="color:#3A3F55">${thDate(P.date)} → ${thDate(L.date)} · ${R.days} วัน</span></div>
+      <div class="row" style="align-items:flex-start;flex-wrap:nowrap;gap:10px"><b class="${tone[R.tone][0]}" style="width:22px;text-align:center;font-size:18px;flex:none">${tone[R.tone][1]}</b><div><b>${esc(R.title)}</b><div class="xs" style="color:#3A3F55">${esc(R.txt)}</div></div></div>
       <div style="overflow-x:auto"><table class="pgt"><thead><tr><th></th><th>เปลี่ยน</th><th>ต่อ 4 สัปดาห์</th></tr></thead><tbody>
         <tr><td class="small">กล้ามเนื้อ SMM</td><td class="n">${dl(R.dS, 1)}</td><td class="n">${R.dS == null ? '—' : sgn(R.dS * R.k)}</td></tr>
         <tr><td class="small">มวลไขมัน</td><td class="n">${dl(R.dF, -1)}</td><td class="n">${R.dF == null ? '—' : sgn(R.dF * R.k)}</td></tr>
@@ -2155,7 +2161,7 @@ async function renderPlan(pid) {
         <tr><td class="small">เปอร์เซ็นต์ไขมัน</td><td class="n">${dl(R.dFp, -1, '%')}</td><td class="n">${R.dFp == null ? '—' : sgn(R.dFp * R.k)}</td></tr>
         ${R.dV != null ? `<tr><td class="small">ไขมันช่องท้อง</td><td class="n">${dl(R.dV, -1, 'ระดับ')}</td><td class="n">—</td></tr>` : ''}
       </tbody></table></div>
-      ${R.leanShare != null ? `<p class="xs" style="margin:0;color:#C9D3DF">น้ำหนักที่ลดเป็นมวลไร้ไขมัน (กล้าม น้ำ) ${Math.round(R.leanShare * 100)}% ${R.leanShare > 0.25 ? '<b class="pg-bad">· สูงเกิน 25% ควรเพิ่มโปรตีนและเวท</b>' : '<b class="pg-good">· ดี ส่วนใหญ่เป็นไขมัน</b>'}</p>` : ''}</section>` : `<section class="card"><b>เทียบกับครั้งก่อน</b><p class="small muted" style="margin:0">มี InBody ครั้งเดียว ระบบวางแผนจากผลนี้และพฤติกรรม 4 สัปดาห์ก่อนวันสแกน เมื่อเพิ่มผลครั้งถัดไป จะเทียบผลและประเมินแผนให้อัตโนมัติ</p></section>`;
+      ${R.leanShare != null ? `<p class="xs" style="margin:0;color:#3A3F55">น้ำหนักที่ลดเป็นมวลไร้ไขมัน (กล้าม น้ำ) ${Math.round(R.leanShare * 100)}% ${R.leanShare > 0.25 ? '<b class="pg-bad">· สูงเกิน 25% ควรเพิ่มโปรตีนและเวท</b>' : '<b class="pg-good">· ดี ส่วนใหญ่เป็นไขมัน</b>'}</p>` : ''}</section>` : `<section class="card"><b>เทียบกับครั้งก่อน</b><p class="small muted" style="margin:0">มี InBody ครั้งเดียว ระบบวางแผนจากผลนี้และพฤติกรรม 4 สัปดาห์ก่อนวันสแกน เมื่อเพิ่มผลครั้งถัดไป จะเทียบผลและประเมินแผนให้อัตโนมัติ</p></section>`;
   const E = an.ev;
   const evHtml = E ? `<section class="card"><div class="between"><b>ผลตามแผนรอบที่แล้ว</b><span class="xs muted">แผนเริ่ม ${thDate(E.plan.start)}</span></div>
       ${E.rows.length ? `<div style="overflow-x:auto"><table class="pgt"><thead><tr><th></th><th>เริ่ม</th><th>เป้า</th><th>ได้จริง</th><th></th></tr></thead><tbody>${E.rows.map(x => `<tr><td class="small">${x.label}</td><td class="n">${r1(x.start)}</td><td class="n">${r1(x.target)}</td><td class="n"><b>${r1(x.actual)}</b></td><td class="n ${x.ok ? 'pg-good' : x.part ? 'goldt' : 'pg-bad'} xs">${x.ok ? '✓ ถึงเป้า' : x.part ? 'ไปถูกทาง' : 'ยังไม่ถึง'}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -2352,7 +2358,7 @@ async function renderCoach(pid) {
   const upcoming = sess.filter(s => s.status === 'planned' && (s.date + s.time) >= now).slice(0, 6);
   const notes = sess.filter(s => s.status === 'logged' && s.note).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 3);
   setMain(`<h1>โค้ชของฉัน</h1>
-    <section class="card dark"><div class="row"><div style="width:52px;height:52px;border-radius:26px;background:#E0A526;color:#14202E;display:flex;align-items:center;justify-content:center;font-family:'Noto Serif Thai',serif;font-size:20px;font-weight:700">${esc((p?.trainerName || 'P').slice(0, 1))}</div>
+    <section class="card dark"><div class="row"><div style="width:52px;height:52px;border-radius:26px;background:#FFFFFF;border:3px solid #1E2235;color:#1E2235;display:flex;align-items:center;justify-content:center;font-family:'Noto Serif Thai',serif;font-size:20px;font-weight:700">${esc((p?.trainerName || 'P').slice(0, 1))}</div>
       <div class="grow" style="flex:1"><b style="font-size:17px">${esc(p?.trainerName || 'ยังไม่มีโค้ช')}</b><div class="small muted">เทรนเนอร์ส่วนตัว · The Olympic Club</div></div></div></section>
     <section class="card"><div class="between"><b>เป้าหมายที่โค้ชตั้ง</b>${isStaff() ? '<button class="btn sm" data-act="editTargets">แก้เป้าหมาย</button>' : ''}</div>
       ${t.kcal ? `<div class="grid4"><div><div class="xs muted">พลังงาน</div><b>${n0(t.kcal)}</b></div><div><div class="xs muted">โปรตีน</div><b>${t.p ? n0(t.p) + ' g' : '—'}</b></div><div><div class="xs muted">คาร์บ</div><b>${t.c ? n0(t.c) + ' g' : '—'}</b></div><div><div class="xs muted">ไขมัน</div><b>${t.f ? n0(t.f) + ' g' : '—'}</b></div></div>
@@ -2410,14 +2416,14 @@ async function renderClients() {
   const painRows = rows.filter(r => r.pain);
   const f = ui.filter;
   const shown = rows.filter(r => f === 'all' || (f === 'care' && (!r.logged || r.over || r.pain)) || (f === 'appt' && r.appt));
-  setMain(`<h1>ลูกค้า${S.me.role === 'owner' ? 'ทั้งหมด' : 'ของฉัน'}</h1><div class="small muted">${thDate(ds, true)} · ${ms.length} คน</div>
+  setMain(`<div class="hello">${ani('bear', 60)}<div class="t"><h1>ลูกค้า${S.me.role === 'owner' ? 'ทั้งหมด' : 'ของฉัน'}</h1><span>${thDate(ds, true)} · ${ms.length} คน</span></div></div>
     <section class="grid3"><div class="stat dark"><b>${rows.filter(r => r.appt).length}</b><span>นัดเทรนวันนี้</span></div><div class="stat"><b>${rows.filter(r => !r.logged).length}</b><span>ยังไม่บันทึกอาหาร</span></div><div class="stat"><b class="alert">${rows.filter(r => r.over).length}</b><span>กินเกินเป้า</span></div></section>
-    ${painRows.length ? `<section class="card" style="background:#FBF3EE;border:1px solid #F1D3C2"><b class="alert">⚠️ ลูกค้าแจ้งอาการเจ็บ รอโค้ชตอบ (${painRows.length})</b>
+    ${painRows.length ? `<section class="card" style="background:#FFE9E1"><b class="alert">⚠️ ลูกค้าแจ้งอาการเจ็บ รอโค้ชตอบ (${painRows.length})</b>
       ${painRows.map(r => `<button class="li" style="width:100%;border:none;background:transparent;text-align:left;cursor:pointer;padding:6px 0;min-height:0;flex-direction:column;align-items:stretch;gap:2px" data-act="openClientEx" data-id="${r.m.id}" data-d="${r.pain.date}"><span class="small"><b>${esc(r.m.name)}</b> · ${thDate(r.pain.date)} · ${esc(r.pain.name || '')}</span><span class="small">${esc(r.pain.painTxt)}</span>${r.pain.memo ? `<span class="xs muted">“${esc(String(r.pain.memo).slice(0, 120))}”</span>` : ''}<span class="xs goldt">แตะเพื่อดูและตอบกลับ ›</span></button>`).join('')}</section>` : ''}
     <div class="chips">${[['all', 'ทั้งหมด'], ['care', 'ต้องดูแล'], ['appt', 'นัดวันนี้']].map(([k, l]) => `<button class="chip" data-act="filter" data-v="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div>
     ${shown.length ? `<div class="list">${shown.map(r => `<button class="li" style="width:100%;border:none;border-bottom:1px solid var(--soft);background:#fff;text-align:left;cursor:pointer;flex-direction:column;align-items:stretch;gap:6px" data-act="openClient" data-id="${r.m.id}">
       <div class="between"><b>${esc(r.m.name)}</b><span class="tag ${r.badge[0]}">${esc(r.badge[1])}</span></div>
-      <div class="bar"><i style="width:${r.goal ? Math.min(100, Math.round(r.s.tot.k / r.goal * 100)) : 0}%;background:${r.over ? '#C2410C' : '#1D3A5C'}"></i></div>
+      <div class="bar"><i style="width:${r.goal ? Math.min(100, Math.round(r.s.tot.k / r.goal * 100)) : 0}%;background:${r.over ? '#FF7A59' : '#5BC0EB'}"></i></div>
       <span class="xs muted">กิน ${n0(r.s.tot.k)} / ${r.goal ? n0(r.goal) : '—'} kcal · เผาผลาญ ${n0(r.s.burn)}${S.me.role === 'owner' ? ' · โค้ช ' + esc(r.m.trainerName || '—') : ''}</span></button>`).join('')}</div>` : '<p class="small muted">ไม่มีลูกค้าในกลุ่มนี้</p>'}
     ${ms.length ? '' : `<button class="btn gold" data-act="newAccount" data-v="member">+ สร้างบัญชีลูกค้า</button>`}`);
 }
@@ -2437,9 +2443,9 @@ async function renderSchedule() {
     <nav class="week" aria-label="เลือกวัน">${days.map(d => { const c = all.filter(s => s.date === d).length; return `<button class="day" data-act="schedDay" data-v="${d}" aria-pressed="${d === ui.schedDate}"><small>${TH_D[dowOf(d)]}</small><b>${+d.slice(8)}</b><em>${c ? c + ' นัด' : ''}</em></button>`; }).join('')}</nav>
     <section class="grid3"><div class="stat dark"><b>${day.length}</b><span>นัด${ui.schedDate === todayStr() ? 'วันนี้' : 'วันนั้น'}</span></div><div class="stat"><b>${logged}</b><span>บันทึกแล้ว</span></div><div class="stat"><b class="alert">${day.length - logged}</b><span>ยังไม่บันทึก</span></div></section>
     ${day.length ? day.map(s => { const nx = s.id === nextId; const done = s.status === 'logged';
-      return `<div class="card ${nx ? 'dark' : ''}" style="flex-direction:row;align-items:center;gap:12px"><div style="width:58px"><b style="font-size:18px">${esc(s.time)}</b><br><span class="xs" style="font-weight:700;color:${nx ? '#F0C24B' : done ? '#1D3A5C' : '#5E6470'}">${nx ? 'ถัดไป' : done ? 'เสร็จแล้ว' : 'รอเทรน'}</span></div>
+      return `<div class="card ${nx ? 'dark' : ''}" style="flex-direction:row;align-items:center;gap:12px"><div style="width:58px"><b style="font-size:18px">${esc(s.time)}</b><br><span class="xs" style="font-weight:700;color:${nx ? '#1E2235' : done ? '#0F6B45' : '#4A5068'}">${nx ? 'ถัดไป' : done ? 'เสร็จแล้ว' : 'รอเทรน'}</span></div>
         <div style="flex:1;min-width:0"><b>${esc(s.memberName)}</b><div class="small ${nx ? 'muted' : 'muted'}">${esc(s.type)} · ${done ? 'บันทึกแล้ว' : 'รอเทรน'}${s.repeat ? ' · ทุกสัปดาห์' : ''}</div></div>
-        <div style="display:flex;flex-direction:column;gap:6px">${done ? `<button class="btn sm ghost" data-act="logSession" data-id="${s.id}">แก้ผล</button>` : `<button class="btn sm ${nx ? 'gold' : 'pri'}" data-act="logSession" data-id="${s.id}">บันทึกผล</button><button class="btn sm ghost" ${nx ? 'style="color:#fff;border-color:#C9D3DF;background:transparent"' : ''} data-act="cancelSession" data-id="${s.id}">ยกเลิกนัด</button>`}</div></div>`; }).join('') : '<p class="small muted">ไม่มีนัดในวันนี้</p>'}
+        <div style="display:flex;flex-direction:column;gap:6px">${done ? `<button class="btn sm ghost" data-act="logSession" data-id="${s.id}">แก้ผล</button>` : `<button class="btn sm ${nx ? 'gold' : 'pri'}" data-act="logSession" data-id="${s.id}">บันทึกผล</button><button class="btn sm ghost" data-act="cancelSession" data-id="${s.id}">ยกเลิกนัด</button>`}</div></div>`; }).join('') : '<p class="small muted">ไม่มีนัดในวันนี้</p>'}
     <button class="btn gold block" data-act="newSession">+ เพิ่มนัดเทรน</button>`);
 }
 async function openNewSession() {
@@ -2563,7 +2569,7 @@ function movePickHtml() {
   const filt = `<div class="chips" style="gap:4px">${[['day', dayLbl], ['all', 'ทุกหมวด'], ...MOVE_GROUP_KEYS.map(g => [g, g])].map(([v, t]) => `<button type="button" class="chip" style="min-height:32px;padding:0 12px;font-size:13px" data-act="logFilt" data-v="${v}" aria-pressed="${f === v}">${esc(t)}</button>`).join('')}</div>`;
   const bar = sel.length ? `<div class="card dark" style="position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:5;gap:8px;padding:12px">
       <div class="small" style="color:#fff">เลือกแล้ว ${sel.length} ท่า: <span style="opacity:.8">${sel.map(esc).join(' · ')}</span></div>
-      <div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-act="logAddSel">เพิ่ม ${sel.length} ท่าเข้ารายการ</button><button class="btn sm ghost" style="color:#fff;border-color:#C9D3DF;background:transparent" data-act="logSelClear">ล้าง</button></div></div>` : '';
+      <div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-act="logAddSel">เพิ่ม ${sel.length} ท่าเข้ารายการ</button><button class="btn sm ghost" data-act="logSelClear">ล้าง</button></div></div>` : '';
   return `${filt}${any ? '' : add}
     ${lib.length ? `<div class="between" style="margin-top:4px"><b class="small">ท่าที่จำไว้ของฉัน</b><span class="xs muted">${lib.length} ท่า · กด × เพื่อลืมชื่อที่พิมพ์ผิด</span></div>
       <div class="chips">${mine.map(n => { const on = isSel(n), done = inLog.has(moveKey(n)); return `<span class="chip" ${on ? 'aria-pressed="true"' : ''} style="display:inline-flex;align-items:center;gap:2px;padding:0 4px 0 14px${done ? ';opacity:.45' : ''}"><button ${done ? 'disabled' : `data-act="logPick" data-v="${esc(n)}"`} style="all:unset;cursor:pointer;line-height:40px">${on || done ? '✓ ' : ''}${esc(n)}${moveGroupOf(n) ? ` <span class="xs" style="opacity:.6">${esc(moveGroupOf(n))}</span>` : ''}</button><button data-act="moveForget" data-v="${esc(n)}" aria-label="ลืมท่า ${esc(n)}" style="all:unset;cursor:pointer;width:28px;text-align:center;font-size:18px;color:${on ? '#C9D3DF' : '#8A94A3'}">×</button></span>`; }).join('') || '<span class="xs muted">ไม่มีท่าในหมวดนี้ หรือไม่ตรงคำค้น</span>'}</div>` : ''}
@@ -3248,7 +3254,7 @@ if (typeof window !== 'undefined' && !window.__NO_BOOT__) {
       if (v && v !== MYV) {
         const b = document.createElement('button'); b.id = 'updBar'; b.type = 'button';
         b.textContent = 'มีเวอร์ชันใหม่ · แตะเพื่ออัปเดต';
-        b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:9999;border:none;border-radius:22px;padding:12px 20px;background:#E0A526;color:#14202E;font:inherit;font-weight:700;box-shadow:0 6px 20px #0003;cursor:pointer';
+        b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:9999;border:3px solid #1E2235;border-radius:16px;padding:12px 20px;background:#FFC93C;color:#1E2235;font:inherit;font-weight:700;box-shadow:4px 4px 0 #1E2235;cursor:pointer';
         b.onclick = () => { if (ui.log && !confirm('ยังมีผลเทรนที่กรอกค้างอยู่ อัปเดตตอนนี้ข้อมูลที่ยังไม่บันทึกจะหาย ต้องการอัปเดตเลยไหม?')) return; const q = new URLSearchParams(location.search); q.set('u', v); location.replace(location.pathname + '?' + q + location.hash); };
         document.body.appendChild(b);
       }

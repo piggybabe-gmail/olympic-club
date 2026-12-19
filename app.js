@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261219b';
+const VER = '20261219c';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -881,7 +881,7 @@ function foodSheetBody() {
     // หน้าแรก: ค้นหาทุกหมวด + ที่เคยทานบ่อย + ปุ่มหมวด
     const search = `<label class="f">ค้นหาทุกหมวด<input class="in" id="fSearch" value="${esc(s.q || '')}" placeholder="เช่น กะเพรา อกไก่ ลาเต้ ทุเรียน" autocomplete="off"></label>`;
     if (q) return `${search}${allSearchHtml(q, qn)}`;
-    return `${search}${histStripHtml()}
+    return `${search}${histStripHtml()}${myMenuStripHtml()}
       <div class="ftiles">${FG.map(x => `<button type="button" class="ftile" style="background:${x.bg}" data-act="fgo" data-v="${x.k}"><span class="ic" aria-hidden="true">${x.ic}</span><b>${x.n}</b><span>${x.d}</span></button>`).join('')}</div>`;
   }
   // หน้าหมวด
@@ -1005,7 +1005,7 @@ function histSheetBody() {
     return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge">${h.it.ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${h.it.ph[0]}" data-set="${h.it.ph.join(',')}" data-i="0" aria-label="ดูรูปครั้งก่อน"><img data-photo="${h.it.ph[0]}" alt=""></button><span class="fp-wait">รูปครั้งก่อน</span></div>` : ''}<b>⭐ ${esc(h.n)}</b>
       <span class="xs muted">${h.it.qs ? esc(h.it.qs) + ' · ' : ''}กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)} (${esc(h.meal)})</span>
       <div class="chips">${H_MUL.map(([v, l]) => `<button class="chip" data-act="hMul" data-v="${v}" aria-pressed="${v === m}">${l}</button>`).join('')}</div>
-      <div class="small">≈ <b>${n0((+h.it.k || 0) * m)} kcal</b> · P ${r1((+h.it.p || 0) * m)} · C ${r1((+h.it.c || 0) * m)} · F ${r1((+h.it.f || 0) * m)} g</div></section>
+      <div class="small">≈ <b>${n0((+h.it.k || 0) * m)} kcal</b> · P ${r1((+h.it.p || 0) * m)} · C ${r1((+h.it.c || 0) * m)} · F ${r1((+h.it.f || 0) * m)} g</div>${h.it.src === 'mix' && h.it.opt?.items?.length ? '<button class="btn sm ghost" style="margin-top:8px" data-act="hMix">🍳 ปรับวัตถุดิบ + / − (เช่น ไข่ 1 หรือ 3 ฟอง) ›</button>' : ''}</section>
       ${mealSel()}${photoPicker('รูปจาน (ไม่ใส่ก็ได้)')}
       <button class="btn pri block" data-act="saveFood">บันทึก</button>`;
   }
@@ -1280,7 +1280,33 @@ async function loadMixLib() {
   const pid = S.view; let list = [];
   try { list = (await get(mixLibRef()))?.list || []; } catch (e) { console.warn('mixLib', e); }
   S.mixLib = { pid, list };
-  if (sheet?.mode === 'mix') redrawFood();
+  if (sheet?.kind === 'food' && (sheet.mode === 'mix' || (sheet.mode === 'db' && !sheet.grp && !sheet.pick && !sheet.q))) redrawFood();
+}
+// 🍳 เมนูของฉัน: แถบบนหน้าแรกของ "เพิ่มอาหาร" แตะเมนู → วัตถุดิบตามเมนูขึ้นมา กด + / − ปรับวันนี้ได้ เมนูที่จำไว้ไม่เปลี่ยน
+function myMenuStripHtml() {
+  const L = mixLib(); if (!L) { loadMixLib(); return ''; }
+  if (!L.length) return '';
+  return `<div class="between"><b class="small">🍳 เมนูของฉัน · แตะแล้วปรับวัตถุดิบ + / − ได้</b><button class="btn sm ghost" data-act="foodMode" data-v="mix">ทั้งหมด ›</button></div>
+    <div class="fstrip">${L.slice(0, 12).map((m, i) => `<button type="button" class="chip" data-act="mxLoad" data-i="${i}">${esc(m.n.length > 26 ? m.n.slice(0, 25) + '…' : m.n)} · ${n0(mixCalc(m.items || [], 100, FOOD).k)}</button>`).join('')}</div>`;
+}
+// เทียบจานตอนนี้กับเมนูที่โหลดมา: บอกว่าวันนี้ปรับอะไรไปบ้าง เช่น ไข่ไก่ 2 → 3 ฟอง
+function mxUnit(f) { return f?.u === 'g' ? 'g' : mxShort(f?.un || ''); }
+function mxDiff(st) {
+  if (!st.from || !st.base) return [];
+  const b = new Map(st.base.map(x => [x.id, +x.q])), out = [];
+  st.items.forEach(it => { const f = FOOD[it.id]; if (!f) return; const o = b.get(it.id);
+    if (o == null) out.push(`เพิ่ม ${mxShort(f.n)} ${it.q} ${mxUnit(f)}`); else if (o !== +it.q) out.push(`${mxShort(f.n)} ${o} → ${it.q} ${mxUnit(f)}`); b.delete(it.id); });
+  b.forEach((q, id) => { const f = FOOD[id]; if (f) out.push(`ไม่ใส่ ${mxShort(f.n)}`); });
+  return out;
+}
+const mxSameName = st => String(st.name || '').trim().toLowerCase() === String(st.from || '').trim().toLowerCase();
+function mxFromHtml(st) {
+  if (!st.from) return '';
+  const d = mxDiff(st);
+  return `<section class="card" style="padding:10px 12px;background:#FFF6DA"><b class="small">🍳 จากเมนูของฉัน: ${esc(st.from)}</b>
+    <div class="xs">${d.length ? 'วันนี้ปรับ: ' + d.map(esc).join(' · ') : 'ปริมาณตามเมนูเดิม · กด + / − ที่วัตถุดิบเพื่อปรับตามที่ทำวันนี้'}</div>
+    <div class="xs muted">${st.fromLib ? 'บันทึกแล้วเมนูที่จำไว้ไม่เปลี่ยน (ถ้าอยากให้เปลี่ยน เลือกปุ่มอัปเดตเมนูด้านล่าง)' : 'โหลดจากอาหารที่เคยทาน'}</div>
+    ${d.length ? '<div class="chips" style="margin-top:4px"><button class="chip" data-act="mxReset">↺ กลับเป็นปริมาณตามเมนู</button></div>' : ''}</section>`;
 }
 const mxShort = n => String(n || '').replace(/ \(.*?\)/g, '').trim();
 function mixAutoName(lines) { const n = lines.map(x => { const f = FOOD[x.id], u = mxShort(f?.un); return mxShort(x.n) + (f && f.u !== 'g' && +x.q !== 1 && !/ช้อน/.test(u) ? ` ${x.q} ${u}` : ''); }); return n.slice(0, 4).join(' + ') + (n.length > 4 ? ' ฯลฯ' : ''); }
@@ -1307,7 +1333,7 @@ function cmCalc(m) { return mixCalc(m.items, 100, FOOD); }
 function cleanMenusHtml(st) {
   const g = sheet.cmG || 'all', list = CLEAN_MENUS.filter(m => g === 'all' || m.g === g), open = sheet.cmOpen ?? (st.items.length ? 0 : 1);
   return `<details class="card" style="padding:10px 12px"${open ? ' open' : ''} data-cmopen><summary class="small"><b>🥗 เมนูคลีนทำเอง (ไก่ ปลา กุ้ง · ของว่าง) · ${CLEAN_MENUS.length} เมนู</b></summary>
-    <p class="xs muted" style="margin:6px 0">แตะเมนู แอปใส่วัตถุดิบทั้งหมดลงจานให้ แล้วกด × เอาอันที่ไม่กินออก หรือแก้กรัมตามที่ชั่งจริง · ถูกใจแล้วกด “จำเป็นสูตรของฉัน” ครั้งหน้าแตะเดียว</p>
+    <p class="xs muted" style="margin:6px 0">แตะเมนู แอปใส่วัตถุดิบทั้งหมดลงจานให้ แล้วกด × เอาอันที่ไม่กินออก หรือแก้กรัมตามที่ชั่งจริง · ถูกใจแล้วกด “จำเป็นเมนูของฉัน” ครั้งหน้าแตะเดียว</p>
     <div class="chips">${CLEAN_GROUPS.map(x => `<button class="chip" data-act="cmGrp" data-v="${x.k}" aria-pressed="${g === x.k}">${esc(x.n)}</button>`).join('')}</div>
     <div class="chips">${list.map(m => { const r = cmCalc(m); return `<button class="chip" data-act="cmLoad" data-k="${m.k}" aria-pressed="${st.cm === m.k}">${esc(m.n)} <span class="xs muted">${n0(r.k)} kcal · P ${Math.round(r.p)}</span></button>`; }).join('')}</div></details>`;
 }
@@ -1324,14 +1350,14 @@ function mixSheetBody() {
   const res = q ? FOODS.filter(f => !f.qk && (f.n.toLowerCase().includes(q) || (f.cat || '').includes(q) || (f.al || '').toLowerCase().includes(q) || (qn && (normTh(f.n).includes(qn) || normTh(f.al).includes(qn))))).slice(0, 25) : [];
   const rows = st.items.map((it, i) => { const f = FOOD[it.id]; if (!f) return ''; const v = foodCalc(f, +it.q || 0);
     const ctl = f.u === 'g'
-      ? `<input class="in" data-mxg="${i}" inputmode="decimal" value="${esc(it.q)}" style="width:76px;padding:8px" aria-label="กรัม ${esc(f.n)}"><span class="xs">g</span>`
+      ? `<button class="btn sm ghost" data-act="mxStep" data-i="${i}" data-v="-10" aria-label="ลด 10 กรัม">−</button><input class="in" data-mxg="${i}" inputmode="decimal" value="${esc(it.q)}" style="width:58px;padding:8px 4px;text-align:center" aria-label="กรัม ${esc(f.n)}"><span class="xs">g</span><button class="btn sm ghost" data-act="mxStep" data-i="${i}" data-v="10" aria-label="เพิ่ม 10 กรัม">+</button>`
       : `<button class="btn sm ghost" data-act="mxStep" data-i="${i}" data-v="-1" aria-label="ลด">−</button><b style="min-width:26px;text-align:center">${esc(it.q)}</b><button class="btn sm ghost" data-act="mxStep" data-i="${i}" data-v="1" aria-label="เพิ่ม">+</button>`;
     return `<div class="between" style="align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><b class="small">${esc(f.n)}</b><div class="xs muted">${f.u === 'g' ? '' : esc(f.un || '') + ' · '}${n0(v.k)} kcal · P ${v.p} · C ${v.c} · F ${v.f}</div></div>
       <div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center">${ctl}<button class="btn sm ghost" data-act="mxDel" data-i="${i}" aria-label="เอาออก ${esc(f.n)}">×</button></div></div>`; }).join('');
   return `${foodModeChips()}
     <p class="xs muted" style="margin:0">ทำกินเอง ใส่หลายอย่างในจานเดียว เช่น ข้าว 2 ทัพพี + เนื้อ + หมูสับ + ปลา + ไข่ หรือ มาม่าห่อใหญ่ + ไข่ 3 ฟอง + ผักโขม · แอปรวม kcal โปรตีน คาร์บ ไขมัน ทั้งจานให้</p>
-    ${lib?.length ? `${lb('สูตรของฉัน (แตะเพื่อใช้ซ้ำ)')}<div class="chips">${lib.map((m, i) => `<button class="chip" data-act="mxLoad" data-i="${i}">${esc(m.n)}</button>`).join('')}</div>
-      <div class="chips"><button class="chip" data-act="mxLibEdit" aria-pressed="${!!sheet.mxLibEdit}">${sheet.mxLibEdit ? 'เสร็จ' : 'ลบสูตรที่ไม่ใช้'}</button>${sheet.mxLibEdit ? lib.map((m, i) => `<button class="chip" data-act="mxLibDel" data-i="${i}">× ${esc(m.n)}</button>`).join('') : ''}</div>` : ''}
+    ${lib?.length ? `${lb('🍳 เมนูของฉัน (แตะแล้วปรับวัตถุดิบ + / − ได้)')}<div class="chips">${lib.map((m, i) => `<button class="chip" data-act="mxLoad" data-i="${i}" aria-pressed="${!!st.fromLib && st.from === m.n}">${esc(m.n)} <span class="xs muted">${n0(mixCalc(m.items || [], 100, FOOD).k)} kcal</span></button>`).join('')}</div>
+      <div class="chips"><button class="chip" data-act="mxLibEdit" aria-pressed="${!!sheet.mxLibEdit}">${sheet.mxLibEdit ? 'เสร็จ' : 'ลบเมนูที่ไม่ใช้'}</button>${sheet.mxLibEdit ? lib.map((m, i) => `<button class="chip" data-act="mxLibDel" data-i="${i}">× ${esc(m.n)}</button>`).join('') : ''}</div>` : (lib ? '<p class="xs muted" style="margin:0">🍳 ยังไม่มีเมนูของฉัน · ใส่วัตถุดิบด้านล่าง แล้วกด “จำเป็นเมนูของฉัน” ครั้งหน้าแตะเดียว ปรับ + / − ได้</p>' : '')}
     ${cleanMenusHtml(st)}
     ${lb('1. เลือกวัตถุดิบตามหมวด (แตะได้หลายอย่าง แตะซ้ำ = เพิ่มจำนวน)')}
     <div class="chips">${MIX_GROUPS.map(g => `<button class="chip" data-act="mxGrp" data-v="${g.k}" aria-pressed="${grp.k === g.k}">${esc(g.n)}${(cnt[g.k] || 0) ? ` (${cnt[g.k]})` : ''}</button>`).join('')}</div>
@@ -1340,12 +1366,14 @@ function mixSheetBody() {
     <label class="f">หรือค้นวัตถุดิบ<input class="in" id="mxSearch" value="${esc(st.q || '')}" placeholder="เช่น สันในไก่ อกไก่ ปลากะพง ข้าว คะน้า ขิง" autocomplete="off"></label>
     ${res.length ? `<div class="foodres">${res.map(x => `<button type="button" data-act="mxAdd" data-id="${x.id}">${esc(x.n)} <span class="xs muted">· ${x.u === 'g' ? '100 g' : '1 ' + esc(x.un || '')} = ${n0(foodCalc(x, x.u === 'g' ? 100 : 1).k)} kcal</span></button>`).join('')}</div>` : (q ? '<p class="small muted" style="margin:0">ไม่พบวัตถุดิบนี้ ลองคำอื่น</p>' : '')}
     ${lb(`2. ในจานนี้ (${st.items.length} อย่าง)`)}
-    ${cleanStepsHtml(st)}
+    ${mxFromHtml(st)}${cleanStepsHtml(st)}
     ${rows || '<p class="small muted" style="margin:0">ยังไม่มีวัตถุดิบ แตะปุ่มด้านบนหรือค้นหาเพื่อเพิ่ม</p>'}
     ${st.items.length ? `<div class="chips"><button class="chip" data-act="mxAdd" data-id="oiltsp">+ น้ำมัน 1 ช้อนชา</button><button class="chip" data-act="mxAdd" data-id="oiltbsp">+ น้ำมัน 1 ช้อนโต๊ะ</button><button class="chip" data-act="mxClr">ล้างจาน</button></div>` : ''}
     ${lb('3. กินไปเท่าไร (ทำแบ่งกับคนอื่น หรือกินไม่หมด)')}${optChips(MIX_ATE, st.ate, 'mxSet', 'ate')}
     <label class="f">ชื่อจาน (ไม่ใส่ก็ได้ แอปตั้งให้)<input class="in" id="mxName" value="${esc(st.name || '')}" placeholder="${esc(r.lines.length ? mixAutoName(r.lines) : 'เช่น มาม่าไข่ผักโขม')}"></label>
-    <div class="chips"><button class="chip" data-act="mxSet" data-k="fav" data-v="${+st.fav ? 0 : 1}" aria-pressed="${!!+st.fav}">จำเป็นสูตรของฉัน ใช้ซ้ำได้ทุกเครื่อง</button></div>
+    ${(() => { const upd = st.fromLib && mxSameName(st), chg = mxDiff(st).length || !mxSameName(st);
+      if (st.fromLib && !chg) return '<p class="xs muted" style="margin:0">ปริมาณตามเมนูเดิม บันทึกได้เลย</p>';
+      return `<div class="chips"><button class="chip" data-act="mxSet" data-k="fav" data-v="${+st.fav ? 0 : 1}" aria-pressed="${!!+st.fav}">${upd ? `อัปเดตเมนู “${esc(st.from)}” เป็นปริมาณนี้ด้วย` : st.fromLib ? 'จำเป็นเมนูใหม่ชื่อนี้ (เมนูเดิมยังอยู่)' : 'จำเป็นเมนูของฉัน ใช้ซ้ำได้ทุกเครื่อง'}</button></div>${upd && !+st.fav ? '<p class="xs muted" style="margin:0">ไม่กดปุ่มนี้ = ปรับเฉพาะวันนี้ เมนูเดิมไม่เปลี่ยน</p>' : ''}`; })()}
     <section class="card gold-edge"><b>${esc((st.name || '').trim() || (r.lines.length ? mixAutoName(r.lines) : 'จานทำเอง'))}</b>
       ${r.lines.length ? `<div class="xs muted">${esc(mixDesc(r))}</div>` : ''}
       <div style="margin-top:6px"><span class="big">${n0(r.k)}</span> <span class="muted">kcal${r.share < 1 ? ' (ส่วนที่กิน)' : ''}</span></div>
@@ -1353,13 +1381,14 @@ function mixSheetBody() {
       ${mixSumHtml(r)}
       ${r.share < 1 ? `<div class="xs muted">ทั้งจาน ${n0(r.all.k)} kcal · P ${r.all.p} · C ${r.all.c} · F ${r.all.f}</div>` : ''}</section>
     ${mealSel()}${photoPicker('รูปจาน')}
-    <button class="btn pri block" data-act="saveMix" ${r.lines.length ? '' : 'disabled'}>บันทึกจานนี้</button>`;
+    <button class="btn pri block" data-act="saveMix" ${r.lines.length ? '' : 'disabled'}>บันทึกจานนี้</button>
+    ${r.lines.length && !(st.fromLib && mxSameName(st) && !mxDiff(st).length) ? `<button class="btn ghost block" data-act="mxSaveOnly">💾 ${st.fromLib && mxSameName(st) ? 'อัปเดตเมนูอย่างเดียว' : 'จำเป็นเมนูของฉันอย่างเดียว'} (ยังไม่ลงอาหารวันนี้)</button>` : ''}`;
 }
 async function saveMixLib(name, items) {
   const k = x => String(x || '').trim().toLowerCase(), sig = a => a.map(x => x.id + ':' + x.q).sort().join('|'), me = sig(items);
   const list = [{ n: name, items, at: Date.now() }, ...(mixLib() || []).filter(m => k(m.n) !== k(name) && sig(m.items || []) !== me)].slice(0, 40);
   S.mixLib = { pid: S.view, list };
-  try { await fb.setDoc(mixLibRef(), { list, at: Date.now() }); } catch (e) { console.error(e); toast('จำสูตรไม่สำเร็จ แต่บันทึกอาหารแล้ว'); }
+  try { await fb.setDoc(mixLibRef(), { list, at: Date.now() }); } catch (e) { console.error(e); toast('จำเมนูไม่สำเร็จ แต่บันทึกอาหารแล้ว'); }
 }
 async function saveMix() {
   mxRead();
@@ -1371,7 +1400,7 @@ async function saveMix() {
   item.t = Date.now(); item.by = S.me.role;
   await mutateDay(S.view, ui.date, d => { (d.meals[meal] = d.meals[meal] || []).push(item); });
   if (+st.fav) await saveMixLib(name, items);
-  closeSheet(); toast(`บันทึก ${name} ${n0(r.k)} kcal${+st.fav ? ' · จำสูตรไว้แล้ว' : ''}`, 3500); render();
+  closeSheet(); toast(`บันทึก ${name} ${n0(r.k)} kcal${+st.fav ? (st.fromLib && mxSameName(st) ? ' · อัปเดตเมนูแล้ว' : ' · จำเป็นเมนูของฉันแล้ว') : ''}`, 3500); render();
 }
 function qkNum(k, v) { return ['size', 'oil', 'riceG', 'ate', 'eggN', 'prikpla', 'sip', 'sugar', 'peanut', 'kakmoo', 'garlic'].includes(k) ? +v : v; }
 function fTop() { refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); const p = $('#sheetBody')?.parentElement; if (p) p.scrollTop = 0; }
@@ -3106,7 +3135,7 @@ const ACTS = {
   hSort: el => { sheet.hby = el.dataset.v; redrawFood(); },
   hUnpick: () => { sheet.hpick = null; fTop(); },
   bfLoad: el => { const b = BUFFETS.find(x => x.k === el.dataset.k); if (!b) return; const st = mxState();
-    st.items = b.parts.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = 'บุฟเฟ่ต์' + b.n; st.ate = 100; st.cm = null; st.q = ''; st.fav = 0; sheet.mode = 'mix'; fTop(); },
+    st.items = b.parts.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = 'บุฟเฟ่ต์' + b.n; st.ate = 100; st.cm = null; st.q = ''; st.fav = 0; st.from = ''; st.fromLib = 0; st.base = null; sheet.mode = 'mix'; fTop(); },
   plAi: async () => {
     plRead(); const st = plState(), imgs = sheet.aiImgs || labImgs(), hint = (st.hint || '').trim(); sheet.aiImgs = null;
     if (!imgs.length && !hint) return toast('แนบรูปจาน หรือพิมพ์ว่ากินอะไรก่อน');
@@ -3183,18 +3212,26 @@ const ACTS = {
   mxStep: el => { mxRead(); const st = mxState(), it = st.items[+el.dataset.i]; if (!it) return; it.q = r1(+it.q + (+el.dataset.v)); if (!(it.q > 0)) st.items.splice(+el.dataset.i, 1); redrawFood(); },
   mxDel: el => { mxRead(); mxState().items.splice(+el.dataset.i, 1); redrawFood(); },
   mxGrp: el => { mxRead(); const st = mxState(); st.g = el.dataset.v; sheet.mxMore = 0; redrawFood(); },
-  mxClr: () => { mxRead(); const st = mxState(); st.items = []; st.cm = ''; st.name = ''; redrawFood(); },
+  mxClr: () => { mxRead(); const st = mxState(); st.items = []; st.cm = ''; st.name = ''; st.from = ''; st.fromLib = 0; st.base = null; redrawFood(); },
   cmGrp: el => { mxRead(); sheet.cmG = el.dataset.v; sheet.cmOpen = 1; redrawFood(); },
   cmLoad: el => { const m = CLEAN_MENUS.find(x => x.k === el.dataset.k); if (!m) return; const inMix = sheet.mode === 'mix'; if (inMix) mxRead(); const st = mxState();
     if (inMix && st.items.length && st.cm !== m.k && !confirm(`ใส่วัตถุดิบเมนู “${m.n}” แทนของที่อยู่ในจานตอนนี้?`)) return;
-    st.items = m.items.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = m.n; st.ate = 100; st.cm = m.k; st.q = ''; sheet.cmOpen = 0; sheet.cmSteps = 0;
+    st.items = m.items.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = m.n; st.ate = 100; st.cm = m.k; st.q = ''; st.from = ''; st.fromLib = 0; st.base = null; sheet.cmOpen = 0; sheet.cmSteps = 0;
     sheet.mode = 'mix'; sheet.q = ''; sheet.pick = null; redrawFood(); toast('ใส่วัตถุดิบให้แล้ว กด × เอาอันที่ไม่กินออก หรือแก้กรัมได้'); },
   mxSet: el => { mxRead(); mxState()[el.dataset.k] = +el.dataset.v; redrawFood(); },
-  mxLoad: el => { const m = (mixLib() || [])[+el.dataset.i]; if (!m) return; const st = mxState(); st.items = (m.items || []).filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = m.n; st.ate = 100; st.cm = ''; redrawFood(); },
+  mxLoad: el => { const m = (mixLib() || [])[+el.dataset.i]; if (!m) return; const st = mxState(); const inMix = sheet.mode === 'mix'; if (inMix) mxRead(); st.items = (m.items || []).filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = m.n; st.ate = 100; st.cm = ''; st.q = '';
+    st.from = m.n; st.fromLib = 1; st.base = st.items.map(x => ({ ...x })); st.fav = 0; Object.assign(sheet, { mode: 'mix', q: '', pick: null, cmOpen: 0 }); inMix ? redrawFood() : fTop(); toast('ใส่วัตถุดิบตามเมนูแล้ว กด + / − ปรับตามที่ทำวันนี้ได้', 3000); },
+  mxReset: () => { const st = mxState(); if (!st.base) return; st.items = st.base.map(x => ({ ...x })); if (st.fromLib) st.name = st.from; redrawFood(); },
+  mxSaveOnly: async () => { mxRead(); const st = mxState(), r = mixCalc(st.items, 100, FOOD); if (!r.lines.length) return toast('เพิ่มวัตถุดิบก่อน');
+    const name = (st.name || '').trim().slice(0, 80) || mixAutoName(r.lines), items = r.lines.map(x => ({ id: x.id, q: x.q })), upd = st.fromLib && mxSameName(st);
+    await saveMixLib(name, items); Object.assign(st, { name, from: name, fromLib: 1, base: items.map(x => ({ ...x })), fav: 0 }); redrawFood(); toast(upd ? `อัปเดตเมนู ${name} แล้ว` : `จำ ${name} เป็นเมนูของฉันแล้ว · ยังไม่ได้ลงอาหารวันนี้`, 3500); },
+  hMix: () => { const h = (histItems() || [])[sheet.hpick]; const its = h?.it?.opt?.items; if (!its?.length) return; sheet.mx = null; const st = mxState(), inLib = (mixLib() || []).some(m => m.n === h.n);
+    st.items = its.filter(x => FOOD[x.id]).map(x => ({ ...x })); Object.assign(st, { name: h.n, ate: +h.it.opt.ate || 100, cm: '', from: h.n, fromLib: inLib ? 1 : 0, base: st.items.map(x => ({ ...x })), fav: inLib ? 0 : 1 });
+    Object.assign(sheet, { mode: 'mix', q: '', pick: null, hpick: null, cmOpen: 0 }); fTop(); },
   mxLibEdit: () => { mxRead(); sheet.mxLibEdit = !sheet.mxLibEdit; redrawFood(); },
-  mxLibDel: async el => { const lib = mixLib() || [], m = lib[+el.dataset.i]; if (!m || !confirm(`ลบสูตร “${m.n}” ออกจากสูตรของฉัน? (อาหารที่บันทึกไปแล้วไม่หาย)`)) return;
+  mxLibDel: async el => { const lib = mixLib() || [], m = lib[+el.dataset.i]; if (!m || !confirm(`ลบเมนู “${m.n}” ออกจากเมนูของฉัน? (อาหารที่บันทึกไปแล้วไม่หาย)`)) return;
     mxRead(); const list = lib.filter((_, i) => i !== +el.dataset.i); S.mixLib = { pid: S.view, list }; redrawFood();
-    try { await fb.setDoc(mixLibRef(), { list, at: Date.now() }); toast('ลบสูตรแล้ว'); } catch (e) { console.error(e); toast('ลบไม่สำเร็จ ลองใหม่อีกครั้ง'); } },
+    try { await fb.setDoc(mixLibRef(), { list, at: Date.now() }); toast('ลบเมนูแล้ว'); } catch (e) { console.error(e); toast('ลบไม่สำเร็จ ลองใหม่อีกครั้ง'); } },
   saveMix: () => saveMix(),
   qkFrom: el => { const f = FOOD[el.dataset.id]; if (!f?.qk) return; sheet.qk = { ...qkState(), ...f.qk, size: 1, riceG: 200, rice: 'white', ate: 100, eggN: 1 }; sheet.mode = 'quick'; redrawFood(); },
   saveBuilt,

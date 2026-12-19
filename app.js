@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261127f';
+const VER = '20261219a';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -442,6 +442,8 @@ function markVid(img) {
   t.classList.add('vid'); t.querySelector('button[data-act="viewPhoto"]')?.setAttribute('aria-label', 'เล่นคลิป ' + fmtDur(m.dur));
   t.insertAdjacentHTML('beforeend', `<span class="vplay" aria-hidden="true"></span><span class="vbadge" aria-hidden="true">${fmtDur(m.dur)}</span>`);
 }
+// รูปอาหารเล็กหน้ารายการ แตะดูเต็มจอ (มีหลายรูปปัดดูได้)
+const fThumb = (ph, n) => `<button type="button" class="fthumb" data-act="viewPhoto" data-id="${ph[0]}" data-set="${ph.join(',')}" data-i="0" aria-label="ดูรูป ${esc(n || 'อาหาร')}"><img data-photo="${ph[0]}" alt="">${ph.length > 1 ? `<span>${ph.length}</span>` : ''}</button>`;
 const clipTag = ph => (ph && ph.length) ? ` <span class="clip">${svg('clip', 13)} ${ph.length} รูป</span>` : '';
 function thumbsHtml(ids, editable) {
   return (ids || []).map((id, i) => `<div class="thumb"><button type="button" style="border:none;padding:0;width:100%;height:100%;background:none" data-act="viewPhoto" data-id="${id}" data-set="${(ids || []).join(',')}" data-i="${i}" aria-label="ดูรูป ${i + 1}"><img data-photo="${id}" alt=""></button>${editable ? `<button type="button" class="x" data-act="rmPhoto" data-i="${i}" aria-label="ลบรูป ${i + 1}">×</button>` : ''}</div>`).join('');
@@ -492,16 +494,15 @@ async function drawViewer() {
 }
 function navViewer(d) { const j = lb.i + d; if (j < 0 || j >= lb.ids.length) return; lb.i = j; drawViewer(); }
 function closeViewer() { document.getElementById('viewer')?.remove(); document.body.style.overflow = ''; }
-// หน้าสแกนรูปอาหาร/ฉลาก: ปุ่มเปิดกล้องตรง + ปุ่มเลือกจากอัลบั้ม
+// หน้าสแกนรูปอาหาร/ฉลาก: แนบรูปเอง (เลือกจากอัลบั้มหรือถ่ายใหม่ก็ได้ ตามที่มือถือเสนอ) แล้วโชว์รูปใหญ่ทันที
+// AI ไม่อ่านอัตโนมัติแล้ว (ช้า) · ผู้ใช้กดปุ่มให้ AI อ่านเองเมื่อต้องการ หรือกรอกเองได้เลย
 function camPicker(what) {
-  return `<div class="campick"><label class="btn pri">${svg('cam', 20)} ถ่ายรูป${what}<input type="file" accept="image/*" capture="environment" hidden data-act="pickPhoto"></label><label class="btn ghost">🖼️ เลือกจากอัลบั้ม<input type="file" accept="image/*" multiple hidden data-act="pickPhoto"></label></div>
-    ${sheet?.ph?.length || sheet?.aiBusyImgs ? `<div class="thumbs" id="thumbs">${thumbsHtml(sheet?.ph, true)}${sheet?.aiBusyImgs ? '<div class="thumb" style="display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600">กำลังเก็บรูป…</div>' : ''}</div>` : ''}`;
-}
-// เปิดกล้องทันที (ต้องเรียกตอนผู้ใช้แตะปุ่ม) · บนคอมจะเปิดหน้าต่างเลือกไฟล์แทน
-function openCam() {
-  let i = document.getElementById('camIn');
-  if (!i) { i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment'); i.id = 'camIn'; i.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0'; i.dataset.act = 'pickPhoto'; document.body.appendChild(i); }
-  i.value = ''; try { i.click(); } catch (e) { console.warn('cam', e); }
+  const ph = sheet?.ph || [], pend = sheet?.pendImgs || [], n = ph.length + pend.length;
+  const inp = '<input type="file" accept="image/*" multiple hidden data-act="pickPhoto">';
+  if (!n) return `<label class="attachbox">${svg('cam', 30)}<b>แนบรูป${what}</b><span class="xs muted">เลือกจากอัลบั้ม หรือถ่ายใหม่ · แนบได้หลายรูป</span>${inp}</label>`;
+  const bigId = ph[ph.length - 1], big = pend.length ? `<img src="${pend[pend.length - 1]}" alt="รูป${what}">` : `<button type="button" data-act="viewPhoto" data-id="${bigId}" data-set="${ph.join(',')}" data-i="${ph.length - 1}" aria-label="ดูรูป${what}เต็มจอ"><img data-photo="${bigId}" alt="รูป${what}"></button>`;
+  return `<div class="foodpic">${big}${pend.length ? '<span class="fp-wait">กำลังเก็บรูป…</span>' : ''}</div>
+    <div class="thumbs mini" id="thumbs">${thumbsHtml(ph, true)}${pend.map(d => `<div class="thumb"><img src="${d}" alt=""></div>`).join('')}<label class="addthumb">${svg('cam', 18)}เพิ่มรูป${inp}</label></div>`;
 }
 function photoPicker(label = 'แนบรูป') {
   return `<div class="thumbs" id="thumbs">${thumbsHtml(sheet?.ph, true)}<label class="addthumb">${svg('cam', 22)}${label}<input type="file" accept="image/*" multiple hidden data-act="pickPhoto"></label></div>`;
@@ -800,7 +801,7 @@ async function renderToday(pid) {
     const items = day.meals?.[m] || []; const mk = items.reduce((a, x) => a + (+x.k || 0), 0);
     return `<div class="li" style="align-items:flex-start;flex-direction:column;gap:6px">
       <div class="between" style="width:100%"><b class="goldt small">${m}</b><span class="small"><b>${items.length ? n0(mk) + ' kcal' : ''}</b></span></div>
-      ${items.map((it, i) => `<div class="between" style="width:100%;align-items:center"><span class="small grow">${esc(it.n)}${it.q ? ` <span class="muted">· ${esc(it.qs || it.q)}</span>` : ''}</span><span class="small">${n0(it.k)}</span><button class="iconbtn" style="width:36px;height:36px" data-act="rmFood" data-m="${m}" data-i="${i}" aria-label="ลบ ${esc(it.n)}">×</button></div>${it.ph?.length ? `<div class="thumbs mini">${thumbsHtml(it.ph)}</div>` : ''}`).join('')}
+      ${items.map((it, i) => `<div class="between" style="width:100%;align-items:center;gap:10px">${it.ph?.length ? fThumb(it.ph, it.n) : ''}<span class="small grow">${esc(it.n)}${it.q ? ` <span class="muted">· ${esc(it.qs || it.q)}</span>` : ''}</span><span class="small">${n0(it.k)}</span><button class="iconbtn" style="width:36px;height:36px" data-act="rmFood" data-m="${m}" data-i="${i}" aria-label="ลบ ${esc(it.n)}">×</button></div>`).join('')}
       <button class="btn sm ghost" data-act="addFood" data-m="${m}">+ เพิ่ม${m}</button></div>`;
   }).join('');
   setMain(`
@@ -811,7 +812,7 @@ async function renderToday(pid) {
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="grid3"><div><div class="xs muted">เป้าหมาย</div><b>${n0(goal)}</b></div><div><div class="xs muted">− กินไป</div><b>${n0(tot.k)}</b></div><div><div class="xs muted">${addBurn ? '+ เผาผลาญ' : 'เผาผลาญ (ไม่นับคืน)'}</div><b style="color:#0F6B45">${n0(burn)}</b></div></div>`
       : `<div><div class="small muted">กินไปแล้ว</div><span class="big gold">${n0(tot.k)}</span> <span class="muted">kcal</span></div><div class="small muted">เผาผลาญ ${n0(burn)} kcal · โค้ชยังไม่ได้ตั้งเป้าหมาย</div>`}
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-act="snapFood">📷 ถ่ายรูปอาหาร</button>${isStaff() ? `<button class="btn sm gold" data-act="editTargets">ตั้งเป้าหมาย</button>` : ''}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-act="snapFood">📎 แนบรูปอาหาร</button>${isStaff() ? `<button class="btn sm gold" data-act="editTargets">ตั้งเป้าหมาย</button>` : ''}</div>
     </section>
     ${trainHtml}
     <section class="grid3" aria-label="สารอาหาร">${macro('โปรตีน', tot.p, G.p, '#FF7A59')}${macro('คาร์บ', tot.c, G.c, '#FFC93C')}${macro('ไขมัน', tot.f, G.f, '#B9A5FF')}</section>
@@ -902,7 +903,7 @@ function foodSheetBody() {
 /* ---------- หมวดอาหาร (จัดกลุ่มใหม่ 27 พ.ย. 2026) ---------- */
 const FG = [
   { k: 'hist', ic: '⭐', n: 'อาหารที่เคยทาน', d: 'กดซ้ำได้เลย ไม่ต้องถ่ายใหม่', bg: '#FFF1C9' },
-  { k: 'plate', ic: '📷', n: 'สแกนรูปอาหาร', d: 'ถ่ายจาน AI ประมาณให้', bg: '#DDF3FC' },
+  { k: 'plate', ic: '📎', n: 'แนบรูปอาหาร', d: 'แนบรูปจาน AI ประมาณให้', bg: '#DDF3FC' },
   { k: 'label', ic: '🏷️', n: 'สแกนจากฉลาก', d: 'ของมีฉลาก AI อ่านให้', bg: '#DDF3FC' },
   { k: 'jd', ic: '🍛', n: 'อาหารจานด่วน', d: 'ตามสั่ง ข้าวราด ก๋วยเตี๋ยว', bg: '#FFE1D8', eg: 'กะเพรา ข้าวผัด', cats: ['อาหารจานด่วน/ตามสั่ง', 'อาหารจานเดียว'], tools: [['quick', '🍳 ประกอบจานตามสั่งเอง'], ['noodle', '🍜 ประกอบชามก๋วยเตี๋ยว']] },
   { k: 'food', ic: '🍲', n: 'อาหาร', d: 'ร้านอาหาร กับข้าว แกง น้ำพริก', bg: '#FFE1D8', eg: 'ต้มยำ แกงเขียวหวาน', cats: ['ร้านอาหาร/สั่งกลับบ้าน', 'กับข้าวถุง (แกง/ต้ม)', 'น้ำพริก/ผักจิ้ม', 'ผัดผัก (ไม่มีเนื้อสัตว์)', 'คาเฟ่/เบเกอรี่', 'ขนม/บิสกิต'], tools: [['bag', '🥘 กับข้าวถุง / ชุดน้ำพริก']] },
@@ -956,7 +957,7 @@ function allSearchHtml(q, qn) {
 }
 function foodModeChips() {
   // หัวของหน้าเครื่องมือ (ถ่ายรูป สแกนฉลาก ประกอบจาน ฯลฯ): ปุ่มกลับ + ชื่อเครื่องมือ
-  const T = { plate: '📷 สแกนรูปอาหาร', label: '🏷️ สแกนจากฉลาก', mix: '🥣 ทำเอง · มิกซ์วัตถุดิบ', quick: '🍳 ประกอบจานตามสั่ง', noodle: '🍜 ประกอบชามก๋วยเตี๋ยว', cafe: '☕ ประกอบแก้วคาเฟ่ + ขนม', mp: '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว', kt: '🍌 ถุงกล้วยทอด/ของทอด', bag: '🥘 กับข้าวถุง/น้ำพริก', manual: '✏️ กรอกเอง' };
+  const T = { plate: '📎 แนบรูปอาหาร', label: '🏷️ สแกนจากฉลาก', mix: '🥣 ทำเอง · มิกซ์วัตถุดิบ', quick: '🍳 ประกอบจานตามสั่ง', noodle: '🍜 ประกอบชามก๋วยเตี๋ยว', cafe: '☕ ประกอบแก้วคาเฟ่ + ขนม', mp: '🍢 หมูปิ้ง/หมูทอด + ข้าวเหนียว', kt: '🍌 ถุงกล้วยทอด/ของทอด', bag: '🥘 กับข้าวถุง/น้ำพริก', manual: '✏️ กรอกเอง' };
   const g = FG.find(x => x.k === sheet.grp && x.cats);
   return `<div class="fhead"><button class="btn sm ghost" data-act="fBack">‹ ${g ? esc(g.n) : 'หมวดอาหาร'}</button><b>${T[sheet.mode] || ''}</b></div>`;
 }
@@ -985,7 +986,7 @@ async function loadHist(force) {
   if (sheet?.kind === 'food' && (sheet.mode === 'hist' || (sheet.mode === 'db' && !sheet.grp && !sheet.pick))) redrawFood();
 }
 function histSorted(by) { const L = [...(histItems() || [])]; return by === 'cnt' ? L.sort((x, y) => y.cnt - x.cnt || y.t.localeCompare(x.t)) : L.sort((x, y) => y.t.localeCompare(x.t)); }
-function histBtn(h) { const i = (histItems() || []).indexOf(h); return `<button type="button" data-act="hPick" data-i="${i}">⭐ ${esc(h.n)} <span class="xs muted">· ${n0(h.k)} kcal · กิน ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)}</span></button>`; }
+function histBtn(h) { const i = (histItems() || []).indexOf(h), ph = h.it?.ph; return `<button type="button" class="hbtn" data-act="hPick" data-i="${i}">${ph?.length ? `<img class="hpic" data-photo="${ph[0]}" alt="">` : ''}<span>⭐ ${esc(h.n)} <span class="xs muted">· ${n0(h.k)} kcal · กิน ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)}</span></span></button>`; }
 function histStripHtml() {
   const L = histItems();
   if (!L) return `<div class="xs muted">⭐ กำลังโหลดอาหารที่เคยทาน…</div>`;
@@ -1000,7 +1001,7 @@ function histSheetBody() {
   const h = s.hpick != null && L ? L[s.hpick] : null;
   if (h) {
     const m = s.hmul || 1;
-    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge"><b>⭐ ${esc(h.n)}</b>
+    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge">${h.it.ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${h.it.ph[0]}" data-set="${h.it.ph.join(',')}" data-i="0" aria-label="ดูรูปครั้งก่อน"><img data-photo="${h.it.ph[0]}" alt=""></button><span class="fp-wait">รูปครั้งก่อน</span></div>` : ''}<b>⭐ ${esc(h.n)}</b>
       <span class="xs muted">${h.it.qs ? esc(h.it.qs) + ' · ' : ''}กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)} (${esc(h.meal)})</span>
       <div class="chips">${H_MUL.map(([v, l]) => `<button class="chip" data-act="hMul" data-v="${v}" aria-pressed="${v === m}">${l}</button>`).join('')}</div>
       <div class="small">≈ <b>${n0((+h.it.k || 0) * m)} kcal</b> · P ${r1((+h.it.p || 0) * m)} · C ${r1((+h.it.c || 0) * m)} · F ${r1((+h.it.f || 0) * m)} g</div></section>
@@ -1426,8 +1427,8 @@ function labSheetBody() {
   const has = st.n || LAB_K.some(([k]) => num(st.v[k]) != null);
   return `${foodModeChips()}
     <section class="card gold-edge" style="gap:8px">
-      <b>📷 ถ่ายฉลาก หรือหน้ากล่อง</b>
-      <p class="xs muted" style="margin:0">ได้ค่าครบที่สุด: ถ่าย <b>ตาราง “ข้อมูลโภชนาการ”</b> ด้านหลัง/ข้างกล่อง (มีโปรตีน คาร์บ ไขมัน) · ฉลากหน้ากล่องแบบ หวาน มัน เค็ม มีแค่แคล น้ำตาล ไขมัน โซเดียม · แนบได้หลายรูปของสินค้าเดียวกัน · ไม่มีฉลาก ถ่ายรูปอาหารได้ AI จะประมาณให้</p>
+      <b>📎 แนบรูปฉลาก หรือหน้ากล่อง</b>
+      <p class="xs muted" style="margin:0">ได้ค่าครบที่สุด: แนบรูป <b>ตาราง “ข้อมูลโภชนาการ”</b> ด้านหลัง/ข้างกล่อง (มีโปรตีน คาร์บ ไขมัน) · ฉลากหน้ากล่องแบบ หวาน มัน เค็ม มีแค่แคล น้ำตาล ไขมัน โซเดียม · แนบได้หลายรูปของสินค้าเดียวกัน · ไม่มีฉลาก แนบรูปอาหารได้ AI จะประมาณให้ · แนบแล้วกดปุ่มให้ AI อ่าน หรือกรอกเองได้เลย</p>
       ${camPicker('ฉลาก')}
       ${aiOff ? '<p class="xs muted" style="margin:0">เจ้าของระบบปิด AI ไว้ · กรอกตัวเลขจากฉลากด้านล่างเองได้ แอปคูณตามที่กินให้</p>'
         : imgs.length ? `<button class="btn gold block" data-act="labAi" ${st.busy ? 'disabled' : ''}>${svg('spark', 18)} ${st.busy ? 'AI กำลังอ่านฉลาก…' : has ? 'ให้ AI อ่านรูปทั้งหมดใหม่' : 'ให้ AI อ่านฉลาก'}</button>` : ''}
@@ -1450,7 +1451,7 @@ function labSheetBody() {
     <label class="row small" style="gap:8px"><input type="checkbox" id="labFav" ${st.fav ? 'checked' : ''}> จำไว้ใน “ของที่เคยสแกน” ครั้งหน้าซื้อซ้ำแตะเลือกได้เลย</label>
     <button class="btn pri block" data-act="saveLabel">บันทึก</button>`;
 }
-function labImgs() { const m = sheet?.imgMap || {}; return (sheet?.ph || []).map(id => m[id]).filter(Boolean).slice(-3); }
+function labImgs() { const m = sheet?.imgMap || {}; return [...(sheet?.ph || []).map(id => m[id] || S.photoCache.get(id)), ...(sheet?.pendImgs || [])].filter(Boolean).slice(-3); }
 function labRead() {
   const st = sheet?.lab; if (!st) return;
   const n = $('#labN'); if (n) st.n = n.value;
@@ -1515,18 +1516,18 @@ function plateSheetBody() {
   const st = plState(), imgs = labImgs(), aiOff = S.config.aiOn === false, n = st.items.length;
   return `${foodModeChips()}
     <section class="card gold-edge" style="gap:8px">
-      <b>📷 ถ่ายรูปจาน ให้ AI ประมาณให้ก่อน</b>
-      <p class="xs muted" style="margin:0">ใช้กับอาหารจานจริง ข้าวราด กับข้าว อาหารร้าน หรือทำเอง · ถ่ายจากด้านบนให้เห็นทั้งจาน มีช้อนหรือมือในรูปจะกะขนาดแม่นขึ้น · แนบได้หลายรูปของมื้อเดียวกัน · ของมีฉลากใช้แท็บ 📷 สแกนฉลาก</p>
+      <b>📎 แนบรูปจาน แล้วให้ AI ประมาณ หรือกรอกเอง</b>
+      <p class="xs muted" style="margin:0">ใช้กับอาหารจานจริง ข้าวราด กับข้าว อาหารร้าน หรือทำเอง · แนบรูปจากอัลบั้มหรือถ่ายใหม่ก็ได้ · รูปจากด้านบนเห็นทั้งจาน มีช้อนหรือมือในรูปจะกะขนาดแม่นขึ้น · แนบได้หลายรูป · รูปจะเก็บไว้กับรายการอาหารนี้ · ของมีฉลากใช้แท็บ 📷 สแกนฉลาก</p>
       ${camPicker('จาน')}
       <label class="f">บอกเพิ่มให้แม่นขึ้น (ไม่บังคับ)<textarea class="in" id="plHint" rows="2" placeholder="เช่น ข้าวครึ่งทัพพี ไม่กินหนัง ผัดน้ำมันน้อย กินไปครึ่งจาน">${esc(st.hint)}</textarea></label>
       ${aiOff ? '<p class="xs muted" style="margin:0">เจ้าของระบบปิด AI ไว้ · กด “+ เพิ่มรายการ” แล้วกรอกเองได้</p>'
-        : `<button class="btn gold block" data-act="plAi" ${st.busy || (!imgs.length && !st.hint.trim()) ? 'disabled' : ''}>${svg('spark', 18)} ${st.busy ? 'AI กำลังดูจาน…' : n ? 'ประเมินใหม่ (ใช้รูปและข้อความล่าสุด)' : imgs.length ? 'ให้ AI ประเมิน' : 'ถ่ายรูป หรือพิมพ์ว่ากินอะไร'}</button>`}
+        : `<button class="btn gold block" data-act="plAi" ${st.busy || (!imgs.length && !st.hint.trim()) ? 'disabled' : ''}>${svg('spark', 18)} ${st.busy ? 'AI กำลังดูจาน… (กรอกเองระหว่างรอได้)' : n ? 'ประเมินใหม่ (ใช้รูปและข้อความล่าสุด)' : imgs.length ? 'ให้ AI ประเมินจากรูป' : 'แนบรูป หรือพิมพ์ว่ากินอะไร'}</button>`}
       ${st.msg ? `<p class="small" style="margin:0;${st.msgWarn ? 'color:#8A5A00' : ''}">${esc(st.msg)}</p>` : ''}
     </section>
     ${st.sum ? `<section class="card sand small" style="gap:4px"><b class="xs" style="color:#5E440D">AI เห็นว่า</b>${esc(st.sum)}</section>` : ''}
     ${n ? `<div class="small"><b>ในจานนี้</b> <span class="xs muted">· แก้กรัม = ทุกค่าปรับตามสัดส่วน · แก้โปรตีน/คาร์บ/ไขมัน = kcal ปรับตาม (4/4/9 ต่อกรัม) · พิมพ์ kcal เองได้ แล้ว kcal รายการนั้นจะคงที่</span></div>
       <div style="display:flex;flex-direction:column;gap:8px">${st.items.map(plRow).join('')}</div>` : ''}
-    ${n || st.tried ? `<div class="chips"><button class="chip" data-act="plAdd">+ เพิ่มรายการ</button></div>` : ''}
+    ${n || st.tried || imgs.length || aiOff ? `<div class="chips"><button class="chip" data-act="plAdd">${n ? '+ เพิ่มรายการ' : '✍️ กรอกเอง (ไม่ใช้ AI)'}</button></div>` : ''}
     ${n ? `<div><div class="small" style="font-weight:600;margin-bottom:6px">บันทึกเป็น</div>
       <div class="chips"><button type="button" class="chip" data-act="plMode" data-v="one" aria-pressed="${st.mode === 'one'}">รวมเป็น 1 จาน</button><button type="button" class="chip" data-act="plMode" data-v="each" aria-pressed="${st.mode === 'each'}">แยกทีละรายการ</button></div></div>
       ${st.mode === 'one' ? `<label class="f">ชื่อจาน (ไม่ใส่ก็ได้)<input class="in" id="plName" value="${esc(st.name)}" placeholder="${esc(st.items.map(x => x.n).filter(Boolean).join(' + ').slice(0, 60))}"></label>` : ''}
@@ -3057,14 +3058,14 @@ const ACTS = {
   water: async el => { const v = +el.dataset.v; await mutateDay(S.view, ui.date, d => { d.water = Math.max(0, (+d.water || 0) + v); }); render(); },
   rmFood: async el => { if (!confirm('ลบรายการนี้?')) return; const m = el.dataset.m, i = +el.dataset.i; await mutateDay(S.view, ui.date, d => { (d.meals[m] || []).splice(i, 1); }); render(); },
   addFood: el => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: el.dataset.m, mode: 'db', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); loadHist(); },
-  snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); if (S.config.aiOn !== false) { aiWarm(); openCam(); } loadLabLib(); loadHist(); },
+  snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); aiWarm(); loadLabLib(); loadHist(); },
   // หมวดอาหาร: ไปหน้าแรก/หมวด/ที่เคยทาน/เครื่องมือ
   fgo: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); const v = el.dataset.v || '';
     Object.assign(sheet, { q: '', sub: '', pick: null, qty: null, hpick: null, hmul: 1 });
     if (v === 'hist') { sheet.mode = 'hist'; sheet.grp = null; loadHist(); }
     else if (['plate', 'label', 'manual'].includes(v)) { sheet.mode = v; sheet.grp = null; if (v === 'label') loadLabLib(); }
     else { sheet.mode = 'db'; sheet.grp = v || null; if (v === 's711') loadLabLib(); }
-    fTop(); if ((v === 'plate' || v === 'label') && S.config.aiOn !== false) { aiWarm(); openCam(); } },
+    fTop(); if (v === 'plate' || v === 'label') aiWarm(); },
   fBack: () => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); Object.assign(sheet, { mode: 'db', q: '', pick: null, qty: null }); fTop(); },
   fSub: el => { sheet.sub = el.dataset.v || ''; redrawFood(); },
   fUnpick: () => { sheet.pick = null; sheet.qty = null; fTop(); },
@@ -3076,7 +3077,7 @@ const ACTS = {
     st.items = b.parts.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = 'บุฟเฟ่ต์' + b.n; st.ate = 100; st.cm = null; st.q = ''; st.fav = 0; sheet.mode = 'mix'; fTop(); },
   plAi: async () => {
     plRead(); const st = plState(), imgs = sheet.aiImgs || labImgs(), hint = (st.hint || '').trim(); sheet.aiImgs = null;
-    if (!imgs.length && !hint) return toast('ถ่ายรูปจาน หรือพิมพ์ว่ากินอะไรก่อน');
+    if (!imgs.length && !hint) return toast('แนบรูปจาน หรือพิมพ์ว่ากินอะไรก่อน');
     st.busy = 1; st.msg = ''; redrawFood();
     const extra = [hint ? `Note from the person who ate it (trust this over the photo): ${hint}` : '', st.items.length ? `Your previous estimate, which the person wants corrected: ${st.items.map(x => `${x.n} ${plDesc(x)} ${n0(x.k)} kcal`).join('; ')}` : ''].filter(Boolean).join('\n');
     try { plApply(await aiRead('plate', imgs, extra)); }
@@ -3087,9 +3088,9 @@ const ACTS = {
   plAdd: () => { plRead(); const st = plState(), it = { n: '', q0: '', g: null, m: 1, k: 0, p: 0, c: 0, f: 0, conf: '', note: '', e: null }; plRebase(it); st.items.push(it); redrawFood(); const r = $(`#plr_${st.items.length - 1} input`); if (r) r.focus(); },
   plMode: el => { plRead(); plState().mode = el.dataset.v; redrawFood(); },
   savePlate: () => savePlate(),
-  foodMode: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); sheet.mode = el.dataset.v; if (sheet.mode === 'label') loadLabLib(); refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); if ((sheet.mode === 'plate' || sheet.mode === 'label') && S.config.aiOn !== false && !labImgs().length) { aiWarm(); openCam(); } },
+  foodMode: el => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); sheet.mode = el.dataset.v; if (sheet.mode === 'label') loadLabLib(); refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); if (sheet.mode === 'plate' || sheet.mode === 'label') aiWarm(); },
   labAi: async () => {
-    labRead(); const st = labState(), imgs = sheet.aiImgs || labImgs(); sheet.aiImgs = null; if (!imgs.length) return toast('ถ่ายหรือเลือกรูปฉลากก่อน');
+    labRead(); const st = labState(), imgs = sheet.aiImgs || labImgs(); sheet.aiImgs = null; if (!imgs.length) return toast('แนบรูปฉลากก่อน');
     st.busy = 1; st.msg = ''; redrawFood();
     try { labApply(await aiRead('label', imgs)); }
     catch (err) { console.error(err); st.msg = 'AI อ่านไม่สำเร็จ (' + (err.message || err).toString().slice(0, 60) + ') · กรอกเองได้เลย'; st.msgWarn = 1; }
@@ -3360,18 +3361,17 @@ async function onChange(e) {
     return;
   }
   if (el.id === 'fMeal' && sheet) { sheet.meal = el.value; return; }
-  if (el.dataset?.act === 'pickPhoto' && el.files?.length && sheet?.kind === 'food' && (sheet.mode === 'plate' || sheet.mode === 'label') && S.config.aiOn !== false) {
-    const pid = S.view, files = [...el.files], mode = sheet.mode; el.value = '';
-    toast('กำลังเตรียมรูป…', 4000);
-    const ds = []; for (const f of files) { try { ds.push(await compress(f)); } catch (err) { console.error(err); } }
-    if (!ds.length || !sheet) return toast('อ่านรูปไม่สำเร็จ ลองถ่ายใหม่');
+  if (el.dataset?.act === 'pickPhoto' && el.files?.length && sheet?.kind === 'food' && (sheet.mode === 'plate' || sheet.mode === 'label')) {
+    const pid = S.view, files = [...el.files], mode = sheet.mode, sh = sheet; el.value = '';
     mode === 'plate' ? plRead() : labRead();
-    sheet.aiImgs = [...labImgs(), ...ds].slice(-3); sheet.aiBusyImgs = ds.length;
-    const sh = sheet;
-    sh.phSaving = (async () => { for (const d of ds) { try { const id = await savePhoto(pid, d); sh.ph.push(id); (sh.imgMap = sh.imgMap || {})[id] = d; } catch (err) { console.error(err); toast('เก็บรูปไม่สำเร็จ แต่ AI ยังอ่านต่อได้'); } } sh.aiBusyImgs = 0; })();
-    toast(mode === 'plate' ? 'AI กำลังดูจาน…' : 'AI กำลังอ่านฉลาก…', 3000);
-    await Promise.all([sh.phSaving, mode === 'plate' ? ACTS.plAi() : ACTS.labAi()]);
-    if (sheet === sh && sheet.mode === mode) { redrawFood(); fillThumbs($('#sheetBody')); }
+    const ds = []; for (const f of files) { try { ds.push(await compress(f)); } catch (err) { console.error(err); } }
+    if (!ds.length) return toast('เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น');
+    if (sheet !== sh) return;
+    sh.pendImgs = [...(sh.pendImgs || []), ...ds]; if (sheet.mode === mode) redrawFood();
+    const prev = sh.phSaving;
+    sh.phSaving = (async () => { await prev; for (const d of ds) { try { const id = await savePhoto(pid, d); sh.ph.push(id); (sh.imgMap = sh.imgMap || {})[id] = d; } catch (err) { console.error(err); toast('เก็บรูปไม่สำเร็จ ลองแนบใหม่'); } sh.pendImgs = (sh.pendImgs || []).filter(x => x !== d); } })();
+    await sh.phSaving;
+    if (sheet === sh && sheet.mode === mode) { mode === 'plate' ? plRead() : labRead(); redrawFood(); }
     return;
   }
   if (el.dataset?.act === 'pickPhoto' && el.files?.length) {

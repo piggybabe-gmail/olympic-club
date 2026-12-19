@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261219a';
+const VER = '20261219b';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -786,6 +786,7 @@ function dateNav(ds, act) {
 /* ---------- ลูกค้า: วันนี้ ---------- */
 async function renderToday(pid) {
   const [p, day, acts, sess] = await Promise.all([person(pid, true), dayDoc(pid, ui.date), actsRange(pid, ui.date, ui.date), sessionsFor(pid).catch(() => [])]);
+  ui.dayCache = { pid, ds: ui.date, day };
   const t = p?.targets || {}; const tot = dayTotals(day); const burn = burnOf(acts);
   const tr = trainOf(day, sess, ui.date, acts); const G = goalOf(t, tr.on); const xcSet = num(t.trainC) > 0;
   const addBurn = t.addBurn !== false; const goal = G.k;
@@ -801,7 +802,7 @@ async function renderToday(pid) {
     const items = day.meals?.[m] || []; const mk = items.reduce((a, x) => a + (+x.k || 0), 0);
     return `<div class="li" style="align-items:flex-start;flex-direction:column;gap:6px">
       <div class="between" style="width:100%"><b class="goldt small">${m}</b><span class="small"><b>${items.length ? n0(mk) + ' kcal' : ''}</b></span></div>
-      ${items.map((it, i) => `<div class="between" style="width:100%;align-items:center;gap:10px">${it.ph?.length ? fThumb(it.ph, it.n) : ''}<span class="small grow">${esc(it.n)}${it.q ? ` <span class="muted">· ${esc(it.qs || it.q)}</span>` : ''}</span><span class="small">${n0(it.k)}</span><button class="iconbtn" style="width:36px;height:36px" data-act="rmFood" data-m="${m}" data-i="${i}" aria-label="ลบ ${esc(it.n)}">×</button></div>`).join('')}
+      ${items.map((it, i) => `<div class="between" style="width:100%;align-items:center;gap:10px">${it.ph?.length ? fThumb(it.ph, it.n) : ''}<button type="button" class="small grow fname" data-act="editFood" data-m="${m}" data-i="${i}" aria-label="แก้มื้อของ ${esc(it.n)}">${esc(it.n)}${it.q ? ` <span class="muted">· ${esc(it.qs || it.q)}</span>` : ''}</button><span class="small">${n0(it.k)}</span><button class="iconbtn" style="width:36px;height:36px;font-size:16px" data-act="editFood" data-m="${m}" data-i="${i}" aria-label="แก้มื้อ ${esc(it.n)}">✎</button><button class="iconbtn" style="width:36px;height:36px" data-act="rmFood" data-m="${m}" data-i="${i}" aria-label="ลบ ${esc(it.n)}">×</button></div>`).join('')}
       <button class="btn sm ghost" data-act="addFood" data-m="${m}">+ เพิ่ม${m}</button></div>`;
   }).join('');
   setMain(`
@@ -1383,6 +1384,16 @@ async function saveBuilt(el) {
   lsSet(kind === 'quick' ? 'oc_quick' : 'oc_noodle', st);
   await mutateDay(S.view, ui.date, d => { (d.meals[meal] = d.meals[meal] || []).push(item); });
   closeSheet(); toast(`บันทึก ${r.name} ${n0(r.k)} kcal`); render();
+}
+function editFoodBody() {
+  const s = sheet, it = s.it;
+  return `<section class="card gold-edge" style="gap:8px">${it.ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${it.ph[0]}" data-set="${it.ph.join(',')}" data-i="0" aria-label="ดูรูปอาหาร"><img data-photo="${it.ph[0]}" alt=""></button></div>` : ''}
+      <b>${esc(it.n)}</b><span class="small">${n0(it.k)} kcal · P ${r1(it.p)} · C ${r1(it.c)} · F ${r1(it.f)} g</span>${it.qs ? `<span class="xs muted">${esc(it.qs)}</span>` : ''}
+      <span class="xs muted">ตอนนี้อยู่มื้อ <b>${esc(s.from)}</b> · ${thDate(ui.date)}</span></section>
+    <div><div class="small" style="font-weight:600;margin-bottom:6px">ย้ายไปมื้อ</div>
+      <div class="chips">${MEALS.map(m => `<button type="button" class="chip" data-act="efMeal" data-v="${m}" aria-pressed="${m === s.to}">${m}${m === s.from ? ' (เดิม)' : ''}</button>`).join('')}</div></div>
+    <p class="xs muted" style="margin:0">ย้ายทั้งรายการ แคล สารอาหาร และรูปเดิมอยู่ครบ ยอดรวมแต่ละมื้อปรับให้เอง</p>
+    <button class="btn pri block" data-act="efSave" ${s.to === s.from ? 'disabled' : ''}>${s.to === s.from ? 'เลือกมื้อที่ถูกต้อง' : `ย้ายไปมื้อ${s.to}`}</button>`;
 }
 function mealSel() { return `<label class="f">มื้อ<select class="in" id="fMeal">${MEALS.map(m => `<option ${m === sheet.meal ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`; }
 /* ---------- 📷 สแกนฉลาก: ถ่ายฉลาก/หน้ากล่อง/อาหาร ให้ AI อ่าน kcal P C F แล้วคูณตามที่กินจริง ---------- */
@@ -3057,6 +3068,27 @@ const ACTS = {
   openClientEx: el => { closeSheet(); return openClientEx(el.dataset.id, el.dataset.d); },
   water: async el => { const v = +el.dataset.v; await mutateDay(S.view, ui.date, d => { d.water = Math.max(0, (+d.water || 0) + v); }); render(); },
   rmFood: async el => { if (!confirm('ลบรายการนี้?')) return; const m = el.dataset.m, i = +el.dataset.i; await mutateDay(S.view, ui.date, d => { (d.meals[m] || []).splice(i, 1); }); render(); },
+  // แก้มื้อของรายการอาหาร (เช่น ใส่ผิดเป็นมื้อเย็น ย้ายไปมื้อกลางวัน) · ย้ายทั้งรายการ ค่าแคล/รูปเดิมอยู่ครบ
+  editFood: el => {
+    const m = el.dataset.m, i = +el.dataset.i, dc = ui.dayCache, it = dc?.pid === S.view && dc.ds === ui.date ? dc.day?.meals?.[m]?.[i] : null;
+    if (!it) return toast('ไม่พบรายการนี้ ลองรีเฟรชหน้า');
+    openSheet('แก้มื้ออาหาร', '', { kind: 'editFood', from: m, i, to: m, it });
+    refreshSheet(editFoodBody()); fillThumbs($('#sheetBody'));
+  },
+  efMeal: el => { if (sheet?.kind !== 'editFood') return; sheet.to = el.dataset.v; refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); },
+  efSave: async () => {
+    const s = sheet; if (s?.kind !== 'editFood') return;
+    if (s.to === s.from) return closeSheet();
+    const same = x => x && x.n === s.it.n && Math.round(+x.k || 0) === Math.round(+s.it.k || 0) && (x.t || 0) === (s.it.t || 0);
+    let moved = false;
+    try {
+      await mutateDay(S.view, ui.date, d => {
+        moved = false; const L = d.meals[s.from] || []; let j = same(L[s.i]) ? s.i : L.findIndex(same);
+        if (j < 0) return; const [x] = L.splice(j, 1); d.meals[s.from] = L; (d.meals[s.to] = d.meals[s.to] || []).push(x); moved = true;
+      });
+    } catch (err) { console.error(err); return toast('ย้ายไม่สำเร็จ ลองอีกครั้ง'); }
+    closeSheet(); toast(moved ? `ย้าย ${s.it.n} ไปมื้อ${s.to}แล้ว` : 'รายการนี้ถูกแก้ไปแล้ว ลองใหม่อีกครั้ง', 3000); render();
+  },
   addFood: el => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: el.dataset.m, mode: 'db', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); loadLabLib(); loadHist(); },
   snapFood: () => { openSheet('เพิ่มอาหาร', '', { kind: 'food', meal: mealByTime(), mode: 'plate', grp: null, q: '', pick: null, qty: null, mf: {}, ph: [], imgMap: {} }); refreshSheet(foodSheetBody()); aiWarm(); loadLabLib(); loadHist(); },
   // หมวดอาหาร: ไปหน้าแรก/หมวด/ที่เคยทาน/เครื่องมือ

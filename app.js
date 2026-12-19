@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261219c';
+const VER = '20261219d';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -964,6 +964,13 @@ function foodModeChips() {
 }
 /* ---------- ⭐ อาหารที่เคยทาน: ดึงจากบันทึกเดิม 90 วัน (อ่านอย่างเดียว ไม่แก้ข้อมูลเก่า) ---------- */
 function histItems() { return S.hist?.pid === S.view ? S.hist.items : null; }
+const histKey = n => String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// ตัวคูณที่ใช้ตอนกินซ้ำ (hm) · รายการเก่าที่ไม่มี hm ดูจาก "×1.5" ท้ายรายละเอียด
+function histHm(it) { if (+it?.hm > 0) return +it.hm; const m = String(it?.qs || '').match(/×\s*([\d.]+)\s*$/); return m && +m[1] > 0 ? +m[1] : 1; }
+const histQs = it => String(it?.qs || '').replace(/\s*×\s*[\d.]+\s*$/, '');
+function histVar(h) { const v = h?.vars?.[sheet?.hvar || 0] || h?.vars?.[0]; return v || (h ? { it: h.it, k: h.k, last: h.last, cnt: h.cnt } : null); }
+const H_MUL2 = [[0.25, '¼'], [0.5, '½'], [0.75, '¾'], [1, '1 ที่'], [1.25, '1¼'], [1.5, '1½'], [2, '2 ที่']];
+const fracTxt = m => (H_MUL2.find(x => x[0] === m)?.[1]) || `×${m}`;
 async function loadHist(force) {
   const pid = S.view; if (!pid) return;
   if (!force && S.hist?.pid === pid && Date.now() - S.hist.at < 5 * 60000) return;
@@ -971,19 +978,23 @@ async function loadHist(force) {
   let docs = [];
   try { docs = await list(fb.query(C('people', pid, 'days'), fb.where(fb.documentId(), '>=', a), fb.where(fb.documentId(), '<=', b))); }
   catch (e) { console.warn('hist', e); }
+  // รวมเป็นเมนูเดียวตามชื่อ (กินกี่ปริมาณก็นับเป็นเมนูเดิม) · เก็บ "แบบที่เคยบันทึก" แยกตาม kcal ต่อ 1 ที่ ไว้ให้เลือก
   const map = new Map();
   for (const d of docs) {
     if (!/^\d{4}-\d\d-\d\d$/.test(d.id)) continue;
     for (const m of MEALS) for (const it of (d.meals?.[m] || [])) {
       if (!it?.n || !(+it.k >= 0)) continue;
-      const key = String(it.n).trim() + '|' + Math.round(+it.k || 0);
+      const key = histKey(it.n), bk = Math.round((+it.k || 0) / histHm(it));
       const t = (d.id || '') + String(it.t || '').padStart(14, '0');
-      const h = map.get(key);
-      if (!h) map.set(key, { n: String(it.n).trim(), k: Math.round(+it.k || 0), cnt: 1, last: d.id, t, meal: m, it });
-      else { h.cnt++; if (t > h.t) { h.t = t; h.last = d.id; h.meal = m; h.it = it; } }
+      let h = map.get(key);
+      if (!h) { h = { n: String(it.n).trim(), k: bk, cnt: 0, last: d.id, t: '', meal: m, it, vm: new Map() }; map.set(key, h); }
+      h.cnt++; if (t > h.t) Object.assign(h, { t, last: d.id, meal: m, it, k: bk, n: String(it.n).trim() });
+      const vk = FOOD[it.id] ? 'db' : bk, v = h.vm.get(vk);
+      if (!v) h.vm.set(vk, { it, k: bk, last: d.id, t, cnt: 1 }); else { v.cnt++; if (t > v.t) Object.assign(v, { it, last: d.id, t }); }
     }
   }
-  S.hist = { pid, at: Date.now(), items: [...map.values()] };
+  const items = [...map.values()].map(({ vm, ...h }) => ({ ...h, vars: [...vm.values()].sort((a, b) => b.t.localeCompare(a.t)).slice(0, 6) }));
+  S.hist = { pid, at: Date.now(), items };
   if (sheet?.kind === 'food' && (sheet.mode === 'hist' || (sheet.mode === 'db' && !sheet.grp && !sheet.pick))) redrawFood();
 }
 function histSorted(by) { const L = [...(histItems() || [])]; return by === 'cnt' ? L.sort((x, y) => y.cnt - x.cnt || y.t.localeCompare(x.t)) : L.sort((x, y) => y.t.localeCompare(x.t)); }
@@ -996,16 +1007,31 @@ function histStripHtml() {
   return `<div class="between"><b class="small">⭐ กินบ่อย แตะเพื่อเพิ่มซ้ำ</b><button class="btn sm ghost" data-act="fgo" data-v="hist">ดูทั้งหมด ›</button></div>
     <div class="fstrip">${top.map(h => `<button type="button" class="chip" data-act="hPick" data-i="${L.indexOf(h)}">${esc(h.n.length > 26 ? h.n.slice(0, 25) + '…' : h.n)} · ${n0(h.k)}</button>`).join('')}</div>`;
 }
-const H_MUL = [[0.5, '½ ที่'], [1, '1 ที่'], [1.5, '1½ ที่'], [2, '2 ที่']];
 function histSheetBody() {
   const s = sheet, L = histItems();
   const h = s.hpick != null && L ? L[s.hpick] : null;
   if (h) {
-    const m = s.hmul || 1;
-    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge">${h.it.ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${h.it.ph[0]}" data-set="${h.it.ph.join(',')}" data-i="0" aria-label="ดูรูปครั้งก่อน"><img data-photo="${h.it.ph[0]}" alt=""></button><span class="fp-wait">รูปครั้งก่อน</span></div>` : ''}<b>⭐ ${esc(h.n)}</b>
-      <span class="xs muted">${h.it.qs ? esc(h.it.qs) + ' · ' : ''}กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)} (${esc(h.meal)})</span>
-      <div class="chips">${H_MUL.map(([v, l]) => `<button class="chip" data-act="hMul" data-v="${v}" aria-pressed="${v === m}">${l}</button>`).join('')}</div>
-      <div class="small">≈ <b>${n0((+h.it.k || 0) * m)} kcal</b> · P ${r1((+h.it.p || 0) * m)} · C ${r1((+h.it.c || 0) * m)} · F ${r1((+h.it.f || 0) * m)} g</div>${h.it.src === 'mix' && h.it.opt?.items?.length ? '<button class="btn sm ghost" style="margin-top:8px" data-act="hMix">🍳 ปรับวัตถุดิบ + / − (เช่น ไข่ 1 หรือ 3 ฟอง) ›</button>' : ''}</section>
+    const v = histVar(h), it = v.it, f = FOOD[it.id] && it.q != null ? FOOD[it.id] : null, ph = it.ph?.length ? it.ph : h.it.ph;
+    let qtyHtml, val;
+    if (f) {
+      const qty = num(s.hq) ?? r1(+it.q || f.d); val = foodCalc(f, qty > 0 ? qty : 0); const st = f.u === 'g' ? 10 : 1;
+      qtyHtml = `<div class="small"><b>กินครั้งนี้เท่าไร</b> <span class="xs muted">(ครั้งก่อน ${esc(r1(+it.q))} ${f.u === 'g' ? 'g' : esc(mxShort(f.un || ''))})</span></div>
+        <div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><button class="btn sm ghost" data-act="hQ" data-v="-${st}" aria-label="ลด">−</button><input class="in" id="hQty" inputmode="decimal" value="${esc(s.hq ?? r1(+it.q))}" style="width:80px;padding:8px;text-align:center" aria-label="ปริมาณ"><span class="small">${f.u === 'g' ? 'g' : esc(mxShort(f.un || ''))}</span><button class="btn sm ghost" data-act="hQ" data-v="${st}" aria-label="เพิ่ม">+</button></div>`;
+    } else {
+      const m = s.hmul || 1, hm = histHm(it), b = x => r1((+it[x] || 0) / hm * m);
+      val = { k: Math.round((+it.k || 0) / hm * m), p: b('p'), c: b('c'), f: b('f') };
+      qtyHtml = `<div class="small"><b>กินครั้งนี้เท่าไร</b> <span class="xs muted">(1 ที่ = ${n0((+it.k || 0) / hm)} kcal${hm !== 1 ? ` · ครั้งนั้นกิน ${fracTxt(hm)}` : ''})</span></div>
+        <div class="chips">${H_MUL2.map(([x, l]) => `<button class="chip" data-act="hMul" data-v="${x}" aria-pressed="${x === m}">${l}</button>`).join('')}</div>
+        <div class="row" style="gap:6px;align-items:center"><button class="btn sm ghost" data-act="hStep" data-v="-0.25" aria-label="ลดทีละ ¼">− ¼</button><b style="min-width:64px;text-align:center">${esc(fracTxt(m))}${H_MUL2.some(x => x[0] === m) ? '' : ' ที่'}</b><button class="btn sm ghost" data-act="hStep" data-v="0.25" aria-label="เพิ่มทีละ ¼">+ ¼</button></div>`;
+    }
+    const adj = it.src === 'mix' && it.opt?.items?.length ? '<button class="btn sm ghost" data-act="hMix">🍳 ปรับวัตถุดิบ + / − (เช่น ไข่ 1 หรือ 3 ฟอง) ›</button>'
+      : it.src === 'quick' && it.opt ? '<button class="btn sm ghost" data-act="hBuild" data-v="quick">🍳 ปรับรายละเอียด (ข้าว ไข่ น้ำมัน กินไปเท่าไร) ›</button>'
+      : it.src === 'noodle' && it.opt ? '<button class="btn sm ghost" data-act="hBuild" data-v="noodle">🍜 ปรับรายละเอียด (ขนาด ท็อปปิ้ง น้ำซุป) ›</button>' : '';
+    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge">${ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${ph[0]}" data-set="${ph.join(',')}" data-i="0" aria-label="ดูรูปครั้งก่อน"><img data-photo="${ph[0]}" alt=""></button><span class="fp-wait">รูปครั้งก่อน</span></div>` : ''}<b>⭐ ${esc(h.n)}</b>
+      <span class="xs muted">${histQs(it) ? esc(histQs(it)) + ' · ' : ''}กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)} (${esc(h.meal)})</span>
+      ${h.vars?.length > 1 && !f ? `<div class="xs muted" style="margin-top:4px">แบบที่เคยบันทึก (เลือกเป็นตัวตั้งต้น)</div><div class="chips">${h.vars.map((x, i) => `<button class="chip" data-act="hVar" data-v="${i}" aria-pressed="${x === v}">${n0(x.k)} kcal/ที่ · ${thDate(x.last)}${x.cnt > 1 ? ` · ${x.cnt} ครั้ง` : ''}</button>`).join('')}</div>` : ''}
+      ${qtyHtml}
+      <div class="small">≈ <b>${n0(val.k)} kcal</b> · P ${val.p} · C ${val.c} · F ${val.f} g</div>${adj}</section>
       ${mealSel()}${photoPicker('รูปจาน (ไม่ใส่ก็ได้)')}
       <button class="btn pri block" data-act="saveFood">บันทึก</button>`;
   }
@@ -1018,11 +1044,13 @@ function histSheetBody() {
     ${!L ? '<p class="small muted" style="margin:0">กำลังโหลด…</p>' : items.length ? `<div class="foodres tall">${items.slice(0, 80).map(x => histBtn(x)).join('')}</div>` : `<p class="small muted" style="margin:0">${L.length ? 'ไม่พบ ลองคำอื่น' : 'ยังไม่มีประวัติ บันทึกอาหารครั้งแรกแล้วจะขึ้นที่นี่อัตโนมัติ'}</p>`}`;
 }
 // ตัวรายการจากประวัติ: คัดลอกค่าเดิม (ไม่รวมรูปเก่า) แล้วคูณตามปริมาณที่เลือก
-function histItemOut(h, m) {
-  const { ph, t, by, rep, ...base } = h.it; const o = JSON.parse(JSON.stringify(base));
-  o.k = Math.round((+base.k || 0) * m); o.p = r1((+base.p || 0) * m); o.c = r1((+base.c || 0) * m); o.f = r1((+base.f || 0) * m);
-  if (m !== 1) { o.qs = `${base.qs || '1 ที่'} ×${m}`; if (+base.q) o.q = r1(+base.q * m); }
-  o.rep = 1; return o;
+function histItemOut(h, m, qtyIn) {
+  const v = histVar(h), { ph, t, by, rep, hm: _hm, ...base } = v.it, f = FOOD[base.id] && base.q != null ? FOOD[base.id] : null;
+  if (f) { const qty = num(qtyIn) ?? +base.q; if (!(qty > 0)) return null; return { id: f.id, n: base.n, q: qty, qs: qty + ' ' + (f.u === 'g' ? 'g' : (f.un || '')), ...foodCalc(f, qty), rep: 1 }; }
+  const hm = histHm(v.it), o = JSON.parse(JSON.stringify(base)), x = k => (+base[k] || 0) / hm * m; o.n = String(base.n || '').trim();
+  o.k = Math.round(x('k')); o.p = r1(x('p')); o.c = r1(x('c')); o.f = r1(x('f'));
+  const qs = histQs(base); o.qs = m !== 1 ? `${qs || '1 ที่'} ×${m}` : qs; if (+base.q) o.q = r1(+base.q / hm * m);
+  if (m !== 1) o.hm = m; o.rep = 1; return o;
 }
 /* ---------- จานด่วน / ก๋วยเตี๋ยว: เลือกเหมือนสั่งที่ร้าน แอปคำนวณ kcal ให้ ---------- */
 const QK_DEF = { style: 'krapao', protein: 'porkmince', size: 1, oil: 1, rice: 'white', riceG: 200, ate: 100, egg: 'fried', eggN: 1, prikpla: 0 };
@@ -1655,7 +1683,7 @@ async function saveFood() {
     item = { n, k: Math.round(k), p: r1(num($('#mfP').value) || 0), c: r1(num($('#mfC').value) || 0), f: r1(num($('#mfF').value) || 0), src: 'manual' };
   } else if (s.mode === 'hist') {
     const h = histItems()?.[s.hpick]; if (!h) return toast('เลือกอาหารก่อน');
-    item = histItemOut(h, s.hmul || 1);
+    item = histItemOut(h, s.hmul || 1, $('#hQty')?.value); if (!item) return toast('ใส่ปริมาณที่กินก่อน');
   } else {
     if (!FOOD[s.pick]) return toast('เลือกอาหารก่อน');
     const f = FOOD[s.pick]; const qty = num($('#fQty').value) ?? f.d; const v = foodCalc(f, qty);
@@ -3130,10 +3158,16 @@ const ACTS = {
   fBack: () => { if (sheet.mode === 'label') labRead(); if (sheet.mode === 'plate') plRead(); Object.assign(sheet, { mode: 'db', q: '', pick: null, qty: null }); fTop(); },
   fSub: el => { sheet.sub = el.dataset.v || ''; redrawFood(); },
   fUnpick: () => { sheet.pick = null; sheet.qty = null; fTop(); },
-  hPick: el => { Object.assign(sheet, { mode: 'hist', hpick: +el.dataset.i, hmul: 1 }); fTop(); },
+  hPick: el => { Object.assign(sheet, { mode: 'hist', hpick: +el.dataset.i, hmul: 1, hvar: 0, hq: null }); fTop(); },
+  hStep: el => { sheet.hmul = Math.max(0.25, Math.min(10, Math.round(((sheet.hmul || 1) + (+el.dataset.v)) * 100) / 100)); redrawFood(); },
+  hQ: el => { const cur = num($('#hQty')?.value) ?? 0; sheet.hq = String(Math.max(0, r1(cur + (+el.dataset.v)))); redrawFood(); },
+  hVar: el => { sheet.hvar = +el.dataset.v || 0; sheet.hmul = 1; redrawFood(); },
+  hBuild: el => { const h = (histItems() || [])[sheet.hpick], it = h && histVar(h).it; if (!it?.opt) return; const k = el.dataset.v;
+    if (k === 'quick') sheet.qk = { ...QK_DEF, ...it.opt }; else if (k === 'noodle') sheet.nd = { ...ND_DEF, ...it.opt }; else return;
+    Object.assign(sheet, { mode: k, hpick: null, q: '', pick: null }); fTop(); },
   hMul: el => { sheet.hmul = +el.dataset.v || 1; redrawFood(); },
   hSort: el => { sheet.hby = el.dataset.v; redrawFood(); },
-  hUnpick: () => { sheet.hpick = null; fTop(); },
+  hUnpick: () => { Object.assign(sheet, { hpick: null, hq: null, hvar: 0 }); fTop(); },
   bfLoad: el => { const b = BUFFETS.find(x => x.k === el.dataset.k); if (!b) return; const st = mxState();
     st.items = b.parts.filter(x => FOOD[x.id]).map(x => ({ ...x })); st.name = 'บุฟเฟ่ต์' + b.n; st.ate = 100; st.cm = null; st.q = ''; st.fav = 0; st.from = ''; st.fromLib = 0; st.base = null; sheet.mode = 'mix'; fTop(); },
   plAi: async () => {
@@ -3225,8 +3259,8 @@ const ACTS = {
   mxSaveOnly: async () => { mxRead(); const st = mxState(), r = mixCalc(st.items, 100, FOOD); if (!r.lines.length) return toast('เพิ่มวัตถุดิบก่อน');
     const name = (st.name || '').trim().slice(0, 80) || mixAutoName(r.lines), items = r.lines.map(x => ({ id: x.id, q: x.q })), upd = st.fromLib && mxSameName(st);
     await saveMixLib(name, items); Object.assign(st, { name, from: name, fromLib: 1, base: items.map(x => ({ ...x })), fav: 0 }); redrawFood(); toast(upd ? `อัปเดตเมนู ${name} แล้ว` : `จำ ${name} เป็นเมนูของฉันแล้ว · ยังไม่ได้ลงอาหารวันนี้`, 3500); },
-  hMix: () => { const h = (histItems() || [])[sheet.hpick]; const its = h?.it?.opt?.items; if (!its?.length) return; sheet.mx = null; const st = mxState(), inLib = (mixLib() || []).some(m => m.n === h.n);
-    st.items = its.filter(x => FOOD[x.id]).map(x => ({ ...x })); Object.assign(st, { name: h.n, ate: +h.it.opt.ate || 100, cm: '', from: h.n, fromLib: inLib ? 1 : 0, base: st.items.map(x => ({ ...x })), fav: inLib ? 0 : 1 });
+  hMix: () => { const h = (histItems() || [])[sheet.hpick], hv = h && histVar(h); const its = hv?.it?.opt?.items; if (!its?.length) return; sheet.mx = null; const st = mxState(), inLib = (mixLib() || []).some(m => m.n === h.n);
+    st.items = its.filter(x => FOOD[x.id]).map(x => ({ ...x })); Object.assign(st, { name: h.n, ate: +h.it.opt.ate || 100, cm: '', from: h.n, fromLib: inLib ? 1 : 0, base: st.items.map(x => ({ ...x })), fav: inLib ? 0 : 1, ate: +hv.it.opt.ate || 100 });
     Object.assign(sheet, { mode: 'mix', q: '', pick: null, hpick: null, cmOpen: 0 }); fTop(); },
   mxLibEdit: () => { mxRead(); sheet.mxLibEdit = !sheet.mxLibEdit; redrawFood(); },
   mxLibDel: async el => { const lib = mixLib() || [], m = lib[+el.dataset.i]; if (!m || !confirm(`ลบเมนู “${m.n}” ออกจากเมนูของฉัน? (อาหารที่บันทึกไปแล้วไม่หาย)`)) return;
@@ -3471,6 +3505,7 @@ async function onChange(e) {
   if ((el.id === 'mpRiceG' || el.id === 'mpAte' || el.dataset?.mtk != null) && sheet) { mpReadInputs(); redrawFood(); return; }
   if ((el.id === 'bgG' || el.id === 'bgAte' || el.dataset?.bgq != null) && sheet?.bg) { bgRead(); redrawFood(); return; }
   if (el.dataset?.mxg != null && sheet?.mx) { mxRead(); redrawFood(); return; }
+  if (el.id === 'hQty' && sheet) { sheet.hq = el.value; const pos = el.selectionStart; redrawFood(); const n = $('#hQty'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { } } return; }
   if (el.id === 'fQty' && sheet) { sheet.qty = el.value; refreshSheet(foodSheetBody()); fillThumbs($('#sheetBody')); return; }
   if ((el.id === 'aMin') && sheet?.kind === 'act' && sheet.mode === 'auto') { readActForm(); refreshSheet(actSheetBody()); fillThumbs($('#sheetBody')); }
 }

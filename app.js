@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261221b';
+const VER = '20261221c';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -2984,7 +2984,8 @@ function lineAdminHtml(c) {
     <p class="small muted" style="margin:0">ส่งผ่าน LINE OA ด้วย Apps Script (ไม่ต้องใช้แพ็กเกจ Blaze): <b>สรุปรายวัน ${esc(digWhen())}</b> ถึงเทรนเนอร์แต่ละคน (เฉพาะลูกค้าของตัวเอง) และ <b>ผลเทรนถึงลูกค้า</b> หลังโค้ชบันทึก ${esc(c.workoutDelayMin || 60)} นาที ไม่บันทึกก็ไม่ส่ง · ทุกคนต้องกด “เชื่อม LINE” ที่แท็บเพิ่มเติมของตัวเอง 1 ครั้ง · เลือกว่าใครได้รับอะไรที่การ์ดถัดไป</p>
     <label class="f">ลิงก์ระบบ LINE (Apps Script Web App)<input class="in" id="lnUrl" value="${esc(c.lineUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="none" spellcheck="false"></label>
     <label class="row small" style="min-height:44px"><input type="checkbox" id="lnOn" ${c.lineOn !== false ? 'checked' : ''} style="width:22px;height:22px;accent-color:#14202E"> เปิดการส่งอัตโนมัติ</label>
-    <div class="row"><button class="btn pri" data-act="saveLine">บันทึก</button>${c.lineUrl ? '<button class="btn" data-act="lineRefresh">ตรวจสถานะ</button>' : ''}</div>
+    <div class="row" style="flex-wrap:wrap"><button class="btn pri" data-act="saveLine">บันทึก</button>${c.lineUrl ? '<button class="btn" data-act="lineRefresh">ตรวจสถานะ</button><button class="btn" data-act="lineCallback">คัดลอก Callback URL</button>' : ''}</div>
+    ${ui.lnCb ? `<div class="pill-note" style="word-break:break-all"><b>Callback URL</b> (วางใน LINE Developers → ช่อง LINE Login → แท็บ LINE Login → Callback URL)<br><span class="xs">${esc(ui.lnCb)}</span></div>` : ''}
     ${c.lineUrl ? (!i ? '<span class="small muted">กำลังตรวจ…</span>' : !i.ok ? `<div class="warn">${esc(i.error || 'เชื่อมต่อไม่ได้')}</div>` : `<div class="small">LINE OA ${i.hasToken ? '✅' : '❌'} · LINE Login ${i.hasLogin ? '✅' : '❌'} · ตัวตั้งเวลา ${i.ticking ? '✅ ทำงานทุก 10 นาที' : '❌ ยังไม่ได้ Run ocSetup'}${i.lastDigest ? ` · ส่งสรุปล่าสุด ${thDate(i.lastDigest)}` : ''}${digestLogHtml(i.digestLog)}</div>
       <b class="small">เชื่อม LINE แล้ว ${links.length} คน</b>${links.length ? `<div class="list">${links.map(([k, L]) => `<div class="li"><div class="grow"><b>${esc(names[k] || L.appName || k)}</b><div class="xs muted">LINE: ${esc(L.name || '')}${L.friend === false ? ' · <span class="alert">ยังไม่เพิ่มเพื่อน OA</span>' : ''}</div></div><button class="btn sm ghost" data-act="lineUnlink" data-k="${esc(k)}">ยกเลิก</button></div>`).join('')}</div>` : ''}`) : ''}
   </section>`;
@@ -3476,6 +3477,13 @@ const ACTS = {
   lineTest: async () => { const r = await relay('test'); toast(r.ok ? 'ส่งแล้ว เปิด LINE ดูได้เลย' : (r.error || 'ส่งไม่สำเร็จ')); },
   lineDigestTest: async () => { toast('กำลังส่ง…', 8000); const r = await relay('digestTest'); toast(r.ok ? `ส่งสรุป ${r.n} คนเข้า LINE แล้ว` : (r.error || 'ส่งไม่สำเร็จ')); },
   lineUnlink: async el => { if (!confirm('ยกเลิกการเชื่อม LINE? จะไม่ได้รับแจ้งเตือนอีก')) return; const r = await relay('unlink', el.dataset.k ? { k: el.dataset.k } : {}); toast(r.ok ? 'ยกเลิกแล้ว' : (r.error || 'ไม่สำเร็จ')); await refreshLineCard(); },
+  // ที่อยู่ที่ LINE ต้องส่งกลับมา (redirect_uri) ต้องตรงกับ Callback URL ในช่อง LINE Login ทุกตัวอักษร ไม่งั้นขึ้น 400 Invalid redirect_uri
+  lineCallback: async () => {
+    try { const r = await relay('start', { back: location.origin + location.pathname }); if (!r.ok) return toast(r.error || 'อ่านไม่ได้');
+      ui.lnCb = new URL(r.url).searchParams.get('redirect_uri') || ''; render();
+      try { await navigator.clipboard.writeText(ui.lnCb); toast('คัดลอก Callback URL แล้ว', 4000); } catch (e) { toast('กดค้างที่ลิงก์ใต้ปุ่มเพื่อคัดลอก'); }
+    } catch (e) { console.error(e); toast('ติดต่อระบบ LINE ไม่ได้'); }
+  },
   lineRefresh: async () => { await refreshLineCard(); toast('ตรวจแล้ว'); },
   alertType: async el => {
     if (S.me.role !== 'owner') return;

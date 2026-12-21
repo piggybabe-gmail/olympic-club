@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261219d';
+const VER = '20261221a';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -34,6 +34,21 @@ function addDays(ds, n) { const d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.
 const dowOf = ds => new Date(ds + 'T12:00:00Z').getUTCDay();
 function thDate(ds, full) { const d = new Date(ds + 'T12:00:00Z'); return (full ? TH_DL : TH_D)[d.getUTCDay()] + (full ? ' ' : '. ') + d.getUTCDate() + ' ' + TH_M[d.getUTCMonth()]; }
 const weekStart = ds => addDays(ds, -((dowOf(ds) + 6) % 7));
+const TH_MF = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+// ชื่อเดือนของสัปดาห์ (พ.ศ.): "ธันวาคม 2569" หรือคร่อมเดือน "ธ.ค. 2569 – ม.ค. 2570"
+function weekMonth(ws) {
+  const we = addDays(ws, 6), m1 = +ws.slice(5, 7) - 1, m2 = +we.slice(5, 7) - 1, y1 = +ws.slice(0, 4) + 543, y2 = +we.slice(0, 4) + 543;
+  if (m1 === m2) return `${TH_MF[m1]} ${y1}`;
+  return y1 === y2 ? `${TH_M[m1]} – ${TH_M[m2]} ${y2}` : `${TH_M[m1]} ${y1} – ${TH_M[m2]} ${y2}`;
+}
+// แถบหัวสัปดาห์: ‹ เดือน › (+ ปุ่มกลับสัปดาห์นี้)
+function weekHead(title, ds, act, todayAct) {
+  const ws = weekStart(ds), cur = ws === weekStart(todayStr());
+  return `<div class="between"><h1>${title}</h1>${cur && ds === todayStr() ? '' : `<button class="chip" data-act="${todayAct}" data-v="${todayStr()}">กลับไปวันนี้</button>`}</div>
+    <div class="wkhead"><button class="iconbtn" data-act="${act}" data-d="-7" aria-label="สัปดาห์ก่อน">‹</button><b class="wkm" aria-live="polite">${weekMonth(ws)}</b><button class="iconbtn" data-act="${act}" data-d="7" aria-label="สัปดาห์ถัดไป">›</button></div>`;
+}
+// ป้ายเดือนเล็กบนวันที่ 1 ของเดือน (ให้รู้ว่าข้ามเดือนตรงไหน)
+const dayMon = d => d.slice(8) === '01' ? ` <i class="dm">${TH_M[+d.slice(5, 7) - 1]}</i>` : '';
 
 /* ============ ค่าคงที่ ============ */
 const ACT = {
@@ -432,8 +447,20 @@ async function photoData(id) {
   if (S.photoCache.has(id)) return S.photoCache.get(id);
   const p = await get(D('photos', id)); const d = p?.data || ''; S.photoCache.set(id, d); if (p?.kind === 'video') S.vidMeta.set(id, p); return d;
 }
+// โหลดรูปย่อพร้อมกันทีละ 4 รูป (เดิมโหลดทีละรูป หน้าที่มีหลายรูป เช่น หน้าโค้ช ช้ามาก)
+// เปิดไม่ได้ → ขึ้นไอคอนบอกเหตุ แทนช่องว่างเปล่า
 async function fillThumbs(root = document) {
-  for (const img of root.querySelectorAll('img[data-photo]')) { if (img.src) { markVid(img); continue; } try { img.src = await photoData(img.dataset.photo); markVid(img); } catch (e) { } }
+  const q = [...root.querySelectorAll('img[data-photo]')].filter(img => { if (img.src) { markVid(img); return false; } return true; });
+  const one = async img => {
+    try { const d = await photoData(img.dataset.photo); if (d) { img.src = d; markVid(img); } else phErr(img, 'gone'); }
+    catch (e) { console.warn('photo', img.dataset.photo, e?.code || e); phErr(img, e?.code === 'permission-denied' ? 'deny' : 'err'); }
+  };
+  await Promise.all([...Array(Math.min(4, q.length))].map(async () => { while (q.length) await one(q.shift()); }));
+}
+function phErr(img, why) {
+  const t = { deny: ['🔒', 'ไม่มีสิทธิ์เปิดรูปนี้'], gone: ['🗑️', 'รูปนี้ถูกลบไปแล้ว'], err: ['⚠️', 'โหลดรูปไม่สำเร็จ แตะเพื่อลองใหม่'] }[why];
+  const sp = document.createElement('span'); sp.className = 'pherr'; sp.textContent = t[0]; sp.title = t[1]; sp.setAttribute('aria-label', t[1]);
+  img.replaceWith(sp);
 }
 // ภาพย่อของคลิป: รูปปก + ปุ่มเล่น + ความยาว
 function markVid(img) {
@@ -474,7 +501,7 @@ async function drawViewer() {
   el.innerHTML = `<button type="button" class="lb-x" data-act="lbClose" aria-label="ปิด">×</button>
     <div class="lb-stage"><div class="lb-load">กำลังโหลดรูป…</div></div>
     ${n > 1 ? `<div class="lb-bar"><button type="button" class="lb-nav" data-act="lbNav" data-d="-1" aria-label="รูปก่อนหน้า" ${i ? '' : 'disabled'}>‹</button><span>${i + 1} / ${n}</span><button type="button" class="lb-nav" data-act="lbNav" data-d="1" aria-label="รูปถัดไป" ${i < n - 1 ? '' : 'disabled'}>›</button></div>` : ''}`;
-  let d = ''; try { d = await photoData(id); } catch (e) { console.error(e); }
+  let d = '', why = ''; try { d = await photoData(id); } catch (e) { console.error(e); why = e?.code === 'permission-denied' ? 'บัญชีนี้ไม่มีสิทธิ์เปิดรูปนี้ (รูปไม่ได้อยู่กับลูกค้าที่คุณดูแล)' : 'โหลดรูปไม่สำเร็จ ตรวจเน็ตแล้วลองใหม่'; }
   if (lb.ids[lb.i] !== id || !document.getElementById('viewer')) return;
   const st = el.querySelector('.lb-stage');
   const vm = S.vidMeta.get(id);
@@ -489,7 +516,7 @@ async function drawViewer() {
     lb.ids.forEach(x => { if (x !== id) photoData(x).catch(() => {}); });
     return;
   }
-  st.innerHTML = d ?`<img src="${d}" alt="รูปที่ ${i + 1}" data-act="lbZoom" title="แตะเพื่อซูม">` : '<div class="lb-load">เปิดรูปนี้ไม่ได้ (อาจถูกลบไปแล้ว)</div>';
+  st.innerHTML = d ?`<img src="${d}" alt="รูปที่ ${i + 1}" data-act="lbZoom" title="แตะเพื่อซูม">` : `<div class="lb-load">${why || 'เปิดรูปนี้ไม่ได้ (อาจถูกลบไปแล้ว)'}</div>`;
   lb.ids.forEach(x => { if (x !== id) photoData(x).catch(() => {}); });
 }
 function navViewer(d) { const j = lb.i + d; if (j < 0 || j >= lb.ids.length) return; lb.i = j; drawViewer(); }
@@ -1705,9 +1732,9 @@ async function renderExercise(pid) {
   const burn = burnOf(dayActs); const mins = dayActs.reduce((a, x) => a + (+x.min || 0), 0);
   const next = planned.filter(s => (s.date + s.time) >= (todayStr() + nowHM())).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
   setMain(`
-    <div class="between"><h1>ออกกำลังกาย</h1><div class="row"><button class="iconbtn" data-act="exWeek" data-d="-7" aria-label="สัปดาห์ก่อน">‹</button><button class="iconbtn" data-act="exWeek" data-d="7" aria-label="สัปดาห์ถัดไป">›</button></div></div>
+    ${weekHead('ออกกำลังกาย', ui.exDate, 'exWeek', 'exDay')}
     <nav class="week" aria-label="เลือกวัน">${days.map(d => { const has = acts.some(a => a.date === d); const ap = planned.some(s => s.date === d);
-      return `<button class="day ${ap ? 'appt' : ''}" data-act="exDay" data-v="${d}" aria-pressed="${d === ui.exDate}"><small>${TH_D[dowOf(d)]}</small><b>${+d.slice(8)}</b><em>${ap ? 'นัด' : has ? 'ทำแล้ว' : ''}</em></button>`; }).join('')}</nav>
+      return `<button class="day ${ap ? 'appt' : ''}" data-act="exDay" data-v="${d}" aria-pressed="${d === ui.exDate}" aria-label="${thDate(d, true)}"><small>${TH_D[dowOf(d)]}${dayMon(d)}</small><b>${+d.slice(8)}</b><em>${ap ? 'นัด' : has ? 'ทำแล้ว' : ''}</em></button>`; }).join('')}</nav>
     <section class="card" style="flex-direction:row;align-items:center;gap:12px;background:#D3F5E7">${ani('rabbit', 68)}<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><div class="small muted">เผาผลาญ${thDate(ui.exDate, true)}</div><div><span class="big blue">${n0(burn)}</span> <span class="muted">kcal</span></div><div class="small muted">${dayActs.length} กิจกรรม · ${n0(mins)} นาที · นำไปคำนวณในหน้าแรกให้อัตโนมัติ</div></div></section>
     ${painWeek(acts)}
     <section style="display:flex;flex-direction:column;gap:8px"><h2>กิจกรรม</h2>
@@ -2652,6 +2679,7 @@ async function renderClients() {
     ${ms.length ? '' : `<button class="btn gold" data-act="newAccount" data-v="member">+ สร้างบัญชีลูกค้า</button>`}`);
 }
 async function openClient(pid) { await person(pid, true); S.view = pid; ui.tab = 'today'; ui.date = todayStr(); ui.exDate = todayStr(); ui.wkSel = 0; render(); }
+async function openClientDay(pid, ds) { await person(pid, true); S.view = pid; ui.tab = 'today'; ui.date = ds || todayStr(); ui.exDate = ds || todayStr(); ui.wkSel = 0; window.scrollTo(0, 0); render(); }
 async function openClientEx(pid, ds) { await person(pid, true); S.view = pid; ui.tab = 'exercise'; ui.date = todayStr(); ui.exDate = ds || todayStr(); ui.wkSel = 0; render(); }
 
 /* ---------- เทรนเนอร์: ตารางงาน ---------- */
@@ -2663,8 +2691,8 @@ async function renderSchedule() {
   const now = todayStr() + nowHM();
   const nextId = day.filter(s => s.status === 'planned' && (s.date + s.time) >= now)[0]?.id;
   const logged = day.filter(s => s.status === 'logged').length;
-  setMain(`<div class="between"><h1>ตารางงานของฉัน</h1><div class="row"><button class="iconbtn" data-act="schedWeek" data-d="-7" aria-label="สัปดาห์ก่อน">‹</button><button class="iconbtn" data-act="schedWeek" data-d="7" aria-label="สัปดาห์ถัดไป">›</button></div></div>
-    <nav class="week" aria-label="เลือกวัน">${days.map(d => { const c = all.filter(s => s.date === d).length; return `<button class="day" data-act="schedDay" data-v="${d}" aria-pressed="${d === ui.schedDate}"><small>${TH_D[dowOf(d)]}</small><b>${+d.slice(8)}</b><em>${c ? c + ' นัด' : ''}</em></button>`; }).join('')}</nav>
+  setMain(`${weekHead('ตารางงานของฉัน', ui.schedDate, 'schedWeek', 'schedDay')}
+    <nav class="week" aria-label="เลือกวัน">${days.map(d => { const c = all.filter(s => s.date === d).length; return `<button class="day" data-act="schedDay" data-v="${d}" aria-pressed="${d === ui.schedDate}" aria-label="${thDate(d, true)}"><small>${TH_D[dowOf(d)]}${dayMon(d)}</small><b>${+d.slice(8)}</b><em>${c ? c + ' นัด' : ''}</em></button>`; }).join('')}</nav>
     <section class="grid3"><div class="stat dark"><b>${day.length}</b><span>นัด${ui.schedDate === todayStr() ? 'วันนี้' : 'วันนั้น'}</span></div><div class="stat"><b>${logged}</b><span>บันทึกแล้ว</span></div><div class="stat"><b class="alert">${day.length - logged}</b><span>ยังไม่บันทึก</span></div></section>
     ${day.length ? day.map(s => { const nx = s.id === nextId; const done = s.status === 'logged';
       return `<div class="card ${nx ? 'dark' : ''}" style="flex-direction:row;align-items:center;gap:12px"><div style="width:58px"><b style="font-size:18px">${esc(s.time)}</b><br><span class="xs" style="font-weight:700;color:${nx ? '#1E2235' : done ? '#0F6B45' : '#4A5068'}">${nx ? 'ถัดไป' : done ? 'เสร็จแล้ว' : 'รอเทรน'}</span></div>
@@ -2874,10 +2902,13 @@ async function renderSummary() {
   setMain(`${dateNav(ds, 'sumNav')}
     <section class="card dark"><b class="xs gold">สรุปประจำวัน · ${thDate(ds)}</b><b style="font-size:16px">ลูกค้าของคุณ ${ms.length} คน</b><span class="xs muted">${lineOn() ? `ระบบส่งสรุปเข้า LINE ของคุณ${esc(digWhen())} แก้ข้อมูลก่อนเวลานั้นได้ (เชื่อม LINE ที่แท็บเพิ่มเติม)` : `หน้านี้คือข้อความที่จะส่งเข้า LINE ตอน ${esc(S.config.digestTime || '21:00')} เมื่อเปิดใช้ LINE แล้ว`}</span></section>
     <div class="list">${ms.map(m => { const s = st[m.id]; const goal = s.goal; const diff = goal ? s.tot.k - goal : 0;
-      return `<div class="li" style="flex-direction:column;align-items:stretch;gap:4px"><div class="between"><b>${esc(m.name)}</b><b class="small ${!s.tot.k ? 'muted' : diff > 0 ? 'alert' : ''}">${s.tot.k ? n0(s.tot.k) + (goal ? ' / ' + n0(goal) : '') + ' kcal' + (diff > 0 ? ' (+' + n0(diff) + ')' : '') : 'ยังไม่บันทึกอาหาร'}</b></div>
+      const pics = MEALS.flatMap(x => (s.day?.meals?.[x] || []).filter(it => it.ph?.length).map(it => ({ x, it })));
+      return `<div class="li" style="flex-direction:column;align-items:stretch;gap:4px"><div class="between"><button type="button" class="linkbtn" data-act="openClientDay" data-id="${m.id}" data-d="${ds}" aria-label="เปิดข้อมูลวันนี้ของ ${esc(m.name)}"><b>${esc(m.name)}</b> <span class="xs goldt">ดูทั้งวัน ›</span></button><b class="small ${!s.tot.k ? 'muted' : diff > 0 ? 'alert' : ''}">${s.tot.k ? n0(s.tot.k) + (goal ? ' / ' + n0(goal) : '') + ' kcal' + (diff > 0 ? ' (+' + n0(diff) + ')' : '') : 'ยังไม่บันทึกอาหาร'}</b></div>
         ${s.tot.k ? `<span class="small">P ${n0(s.tot.p)} · C ${n0(s.tot.c)} · F ${n0(s.tot.f)} g</span><span class="small muted">${MEALS.filter(x => s.tot.byMeal[x] != null || x !== 'ว่าง').map(x => `${x} ${s.tot.byMeal[x] != null ? n0(s.tot.byMeal[x]) : 'ยังไม่บันทึก'}`).join(' · ')}</span>` : ''}
+        ${pics.length ? `<div class="sumpics" aria-label="รูปอาหารของ ${esc(m.name)}">${pics.map(({ x, it }) => `<div class="sumpic">${fThumb(it.ph, it.n)}<span class="xs muted">${x}</span></div>`).join('')}</div>` : ''}
         <span class="small blue">${s.acts.length ? 'กิจกรรม: ' + s.acts.map(a => esc(a.name) + ' ' + n0(a.kcal)).join(' · ') + ' = เผาผลาญ ' + n0(s.burn) + ' kcal' : 'กิจกรรม: ยังไม่มี'}</span>${rptLines(s.acts).map(l => `<span class="small" style="${l.startsWith('⚠️') ? 'background:#FBE9DD;color:#7A2E0B;' : 'background:var(--soft);'}border-radius:10px;padding:6px 10px">${esc(l)}</span>`).join('')}${s.day?.memberNote ? `<span class="small" style="white-space:pre-wrap;background:var(--sand);border-radius:10px;padding:6px 10px">💬 ${esc(s.day.memberNote)}</span>` : ''}</div>`; }).join('')}</div>
     <button class="btn gold block" data-act="copyDigest">คัดลอกข้อความสรุป</button><p class="xs muted center" style="margin:0">${lineOn() ? 'ส่งให้คนอื่นเพิ่มได้ด้วยการคัดลอกไปวางใน LINE' : 'ระหว่างที่ยังไม่เปิด LINE อัตโนมัติ คัดลอกไปวางใน LINE เองได้'}</p>`);
+  fillThumbs();
 }
 
 /* ---------- เจ้าของ ---------- */
@@ -3122,6 +3153,7 @@ const ACTS = {
   schedDay: el => { ui.schedDate = el.dataset.v; render(); },
   filter: el => { ui.filter = el.dataset.v; render(); },
   openClient: el => { closeSheet(); return openClient(el.dataset.id); },
+  openClientDay: el => { closeSheet(); return openClientDay(el.dataset.id, el.dataset.d); },
   openClientEx: el => { closeSheet(); return openClientEx(el.dataset.id, el.dataset.d); },
   water: async el => { const v = +el.dataset.v; await mutateDay(S.view, ui.date, d => { d.water = Math.max(0, (+d.water || 0) + v); }); render(); },
   rmFood: async el => { if (!confirm('ลบรายการนี้?')) return; const m = el.dataset.m, i = +el.dataset.i; await mutateDay(S.view, ui.date, d => { (d.meals[m] || []).splice(i, 1); }); render(); },

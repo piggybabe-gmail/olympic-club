@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261221c';
+const VER = '20261221d';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -2956,10 +2956,57 @@ async function renderTrainers() {
     <section style="display:flex;flex-direction:column;gap:8px"><div class="between"><h2>ลูกค้าทั้งหมด (${ms.length})</h2><button class="btn sm" data-act="newAccount" data-v="member">+ ลูกค้า</button></div>
     ${ms.length ? `<div class="list">${ms.sort((a, b) => String(a.name).localeCompare(String(b.name), 'th')).map(m => `<div class="li"><div class="grow"><b>${esc(m.name)}</b><div class="xs muted">@${esc(m.username)} · ${coachTag(m, tr)} ${m.active ? '' : '· <span class="alert">ปิดบัญชี</span>'}</div></div><button class="btn sm ghost" data-act="manage" data-id="${m.id}">จัดการ</button></div>`).join('')}</div>` : ''}</section>`);
 }
+/* ---------- เจ้าของ: ตรวจ/ซ่อมสิทธิ์ที่โค้ชเห็นข้อมูลลูกค้า ---------- */
+// โค้ชเปิดรูปได้เมื่อ photos.pid = ลูกค้าที่ตัวเองดูแล · ถ้ารูปถูกเก็บด้วย pid อื่น (เช่น ย้ายมาจากบัญชีเก่า) โค้ชจะเห็น 🔒
+async function poolRun(items, n, fn) { const q = [...items]; await Promise.all([...Array(Math.min(n, q.length))].map(async () => { while (q.length) await fn(q.shift()); })); }
+async function accScan() {
+  const { tr, ms } = await teamData(); const from = addDays(todayStr(), -90); const out = [];
+  for (const m of ms.filter(x => x.active)) {
+    const coach = tr.find(t => t.id === m.trainerPid); const r = { m, coach, issues: [], refs: [], wrong: [], missing: 0, ok: 0 };
+    if (!coach) r.issues.push('ไม่มีโค้ชที่ดูแล'); else if (!coach.active) r.issues.push('โค้ชถูกพักงาน');
+    if (coach && !coach.authUid) r.issues.push(`${coach.name} ยังไม่มีบัญชีล็อกอิน`);
+    else if (coach) { const a = await get(D('accounts', coach.authUid)).catch(() => null); if (!a) r.issues.push(`บัญชีล็อกอินของ ${coach.name} หาย (ตั้งรหัสผ่านใหม่ให้โค้ช)`); else if (a.pid !== coach.id || a.role !== 'trainer') r.issues.push(`บัญชีล็อกอินของ ${coach.name} ชี้ไปคนอื่น (ตั้งรหัสผ่านใหม่ให้โค้ช)`); }
+    const [days, acts, body] = await Promise.all([list(fb.query(C('people', m.id, 'days'), fb.where(fb.documentId(), '>=', from))).catch(() => list(C('people', m.id, 'days'))), list(C('people', m.id, 'activities')), list(C('people', m.id, 'body'))]);
+    days.filter(d => d.id >= from).forEach(d => Object.entries(d.meals || {}).forEach(([meal, its]) => (its || []).forEach(it => (it.ph || []).forEach(id => r.refs.push({ col: 'days', doc: d.id, id })))));
+    acts.filter(a => (a.date || '') >= from).forEach(a => (a.ph || []).forEach(id => r.refs.push({ col: 'activities', doc: a.id, id })));
+    body.filter(b => (b.date || '') >= from).forEach(b => (b.ph || []).forEach(id => r.refs.push({ col: 'body', doc: b.id, id })));
+    const ids = [...new Set(r.refs.map(x => x.id))]; const seen = {};
+    await poolRun(ids, 6, async id => { const ph = await get(D('photos', id)).catch(() => null); seen[id] = ph; });
+    ids.forEach(id => { const ph = seen[id]; if (!ph) r.missing++; else if (ph.pid === m.id) r.ok++; else r.wrong.push({ id, ph }); });
+    out.push(r);
+  }
+  return out;
+}
+function accReport(rs) {
+  return rs.map(r => { const bad = r.issues.length || r.wrong.length;
+    return `<div class="li" style="flex-direction:column;align-items:stretch;gap:4px"><div class="between"><b>${esc(r.m.name)} <span class="xs muted">@${esc(r.m.username)}</span></b><span class="tag ${bad ? 'alert' : 'blue'}">${bad ? '⚠️ มีปัญหา' : '✅ โค้ชเห็นครบ'}</span></div>
+      <span class="xs muted">โค้ช ${esc(r.coach?.name || '—')} · รูป ${r.ok + r.wrong.length + r.missing} รูป: เปิดได้ ${r.ok}${r.wrong.length ? ` · <b class="alert">ผูกผิดคน ${r.wrong.length}</b>` : ''}${r.missing ? ` · ถูกลบแล้ว ${r.missing}` : ''}</span>
+      ${r.issues.map(x => `<span class="small alert">• ${esc(x)}</span>`).join('')}</div>`; }).join('');
+}
+async function accFix(rs) {
+  let n = 0, skip = 0;
+  for (const r of rs) {
+    if (!r.wrong.length) continue; const map = {};
+    for (const { id, ph } of r.wrong) {
+      if (ph.kind === 'video' || ph.kind === 'vpart') { skip++; continue; }
+      const ref = await fb.addDoc(C('photos'), { pid: r.m.id, data: ph.data, byUid: auth.currentUser.uid, at: fb.serverTimestamp(), fixedFrom: id });
+      map[id] = ref.id; S.photoCache.set(ref.id, ph.data); n++;
+    }
+    const sw = arr => (arr || []).map(x => map[x] || x);
+    const docs = [...new Set(r.refs.filter(x => map[x.id]).map(x => x.col + '/' + x.doc))];
+    for (const k of docs) {
+      const [col, id] = k.split('/'); const ref = D('people', r.m.id, col, id); const d = await get(ref); if (!d) continue;
+      if (col === 'days') { const meals = {}; Object.entries(d.meals || {}).forEach(([m, its]) => meals[m] = (its || []).map(it => it.ph ? { ...it, ph: sw(it.ph) } : it)); await fb.updateDoc(ref, { meals }); }
+      else await fb.updateDoc(ref, { ph: sw(d.ph) });
+    }
+  }
+  return { n, skip };
+}
 async function renderSystem() {
   if (S.config.lineUrl && !line.info) lineInfo().then(() => { if (ui.tab === 'system') render(); });
   const c = S.config; const [ms, trs] = await Promise.all([myMembers(), trainers()]); trs.forEach(t => S.cache.set('p:' + t.id, t)); const consent = ms.filter(m => m.consentAt).length;
   setMain(`<h1>ระบบ</h1><p class="small muted" style="margin:0">เฉพาะเจ้าของระบบเท่านั้นที่เห็นหน้านี้</p>
+    <section class="card"><b>🔍 ตรวจว่าโค้ชเห็นข้อมูลลูกค้าครบไหม</b><span class="small muted">เช็กบัญชีล็อกอินของโค้ช และรูปอาหาร/กิจกรรม/ร่างกาย 90 วันล่าสุดของลูกค้าทุกคน ว่าโค้ชที่ดูแลเปิดได้จริง ถ้าเจอรูปที่ผูกผิดคน กดซ่อมได้ (ไม่ลบข้อมูลเดิม)</span><button class="btn gold" data-act="accCheck">เริ่มตรวจ</button></section>
     <section class="card"><label class="f">ชื่อแอป<input class="in" id="cfName" value="${esc(c.name || 'The Olympic Club by PT-Palm')}"></label>
       <label class="row small" style="min-height:44px"><input type="checkbox" id="cfAi" ${c.aiOn !== false ? 'checked' : ''} style="width:22px;height:22px;accent-color:#14202E"> เปิดให้ AI อ่านรูป (ใบ InBody, หน้าจอนาฬิกา)</label>
       <label class="f">รุ่น AI<input class="in" id="cfModel" value="${esc(c.aiModel || 'gemini-3.5-flash')}"></label>
@@ -3483,6 +3530,17 @@ const ACTS = {
       ui.lnCb = new URL(r.url).searchParams.get('redirect_uri') || ''; render();
       try { await navigator.clipboard.writeText(ui.lnCb); toast('คัดลอก Callback URL แล้ว', 4000); } catch (e) { toast('กดค้างที่ลิงก์ใต้ปุ่มเพื่อคัดลอก'); }
     } catch (e) { console.error(e); toast('ติดต่อระบบ LINE ไม่ได้'); }
+  },
+  accCheck: async () => {
+    openSheet('ตรวจสิทธิ์โค้ช', '<p class="small muted">กำลังตรวจทุกคน อาจใช้เวลาสักครู่…</p>', { kind: 'acc' });
+    try { const rs = await accScan(); if (sheet?.kind !== 'acc') return; sheet.rs = rs; const w = rs.reduce((a, r) => a + r.wrong.length, 0);
+      refreshSheet(`<div class="list">${accReport(rs)}</div>${w ? `<button class="btn gold block" data-act="accFix">ซ่อมรูปที่ผูกผิดคน ${w} รูป</button><p class="xs muted" style="margin:0">ระบบคัดลอกรูปให้เป็นของลูกค้าคนนั้น แล้วเปลี่ยนรายการให้ชี้รูปใหม่ รูปเดิมไม่ถูกลบ</p>` : ''}<p class="xs muted" style="margin:0">ปัญหาเรื่องบัญชีล็อกอินของโค้ช แก้ด้วยแท็บเทรนเนอร์ → จัดการ → ตั้งรหัสผ่านใหม่ แล้วส่งรหัสใหม่ให้โค้ช</p>`);
+    } catch (e) { console.error(e); refreshSheet(`<div class="warn">ตรวจไม่สำเร็จ: ${esc(e.code || e.message || e)}</div>`); }
+  },
+  accFix: async el => {
+    if (!sheet?.rs) return; el.disabled = true; el.textContent = 'กำลังซ่อม…';
+    try { const { n, skip } = await accFix(sheet.rs); toast(`ซ่อมแล้ว ${n} รูป${skip ? ` (ข้ามคลิป ${skip})` : ''}`, 4000); await ACTS.accCheck(); }
+    catch (e) { console.error(e); toast('ซ่อมไม่สำเร็จ: ' + (e.code || e.message)); el.disabled = false; el.textContent = 'ลองซ่อมอีกครั้ง'; }
   },
   lineRefresh: async () => { await refreshLineCard(); toast('ตรวจแล้ว'); },
   alertType: async el => {

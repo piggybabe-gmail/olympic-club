@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261221a';
+const VER = '20261221b';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -2931,6 +2931,13 @@ async function teamData() {
   ms.forEach(m => S.cache.set('p:' + m.id, m)); tr.forEach(t => S.cache.set('p:' + t.id, t));
   return { tr, ms, count: id => ms.filter(m => m.trainerPid === id).length };
 }
+// โค้ชตัวจริงของลูกค้า (ตาม trainerPid ไม่ใช่ชื่อที่จำไว้) — ถ้าไม่ตรงบอกให้เห็นชัด เพราะโค้ชจะมองไม่เห็นลูกค้าคนนั้น
+function coachTag(m, tr) {
+  const t = tr.find(x => x.id === m.trainerPid);
+  if (!t) return `<span class="alert">⚠️ ไม่มีโค้ชที่ดูแล (โค้ชมองไม่เห็นข้อมูล) กด จัดการ → ย้ายโค้ช</span>`;
+  if (!t.active) return `โค้ช ${esc(t.name)} <span class="alert">⚠️ โค้ชคนนี้ถูกพักงาน</span>`;
+  return `โค้ช ${esc(t.name)} (@${esc(t.username)})${m.trainerName && m.trainerName !== t.name ? ` <span class="alert">⚠️ ชื่อเดิม ${esc(m.trainerName)}</span>` : ''}`;
+}
 function teamListHtml(tr, count) {
   return tr.length ? `<div class="list">${tr.map(t => `<div class="li"><div class="grow"><b>${esc(t.name)}</b>${t.id === S.me.pid ? ' <span class="xs muted">(คุณ)</span>' : ''}<div class="xs muted">@${esc(t.username)} · ลูกค้า ${count(t.id)} คน</div><div class="row" style="gap:4px;margin-top:2px">${trainerTags(t, count(t.id))}</div></div>${(canManageTrainer(t) || S.me.role === 'owner') ? `<button class="btn sm ghost" data-act="manage" data-id="${t.id}">จัดการ</button>` : ''}</div>`).join('')}</div>` : '<p class="small muted" style="margin:0">ยังไม่มีเทรนเนอร์</p>';
 }
@@ -2947,7 +2954,7 @@ async function renderTrainers() {
     <p class="small muted" style="margin:0">เทรนเนอร์ดูแลลูกค้าของตัวเอง (สร้างบัญชีลูกค้า ตั้งเป้า จัดตาราง บันทึกผลเทรน) · กด “จัดการ” เพื่อให้สิทธิ์ <b>หัวหน้าเทรนเนอร์</b> ได้ 1 คน</p>
     ${TEAM_RULE}${teamListHtml(tr, count)}
     <section style="display:flex;flex-direction:column;gap:8px"><div class="between"><h2>ลูกค้าทั้งหมด (${ms.length})</h2><button class="btn sm" data-act="newAccount" data-v="member">+ ลูกค้า</button></div>
-    ${ms.length ? `<div class="list">${ms.sort((a, b) => String(a.name).localeCompare(String(b.name), 'th')).map(m => `<div class="li"><div class="grow"><b>${esc(m.name)}</b><div class="xs muted">@${esc(m.username)} · โค้ช ${esc(m.trainerName || '—')} ${m.active ? '' : '· <span class="alert">ปิดบัญชี</span>'}</div></div><button class="btn sm ghost" data-act="manage" data-id="${m.id}">จัดการ</button></div>`).join('')}</div>` : ''}</section>`);
+    ${ms.length ? `<div class="list">${ms.sort((a, b) => String(a.name).localeCompare(String(b.name), 'th')).map(m => `<div class="li"><div class="grow"><b>${esc(m.name)}</b><div class="xs muted">@${esc(m.username)} · ${coachTag(m, tr)} ${m.active ? '' : '· <span class="alert">ปิดบัญชี</span>'}</div></div><button class="btn sm ghost" data-act="manage" data-id="${m.id}">จัดการ</button></div>`).join('')}</div>` : ''}</section>`);
 }
 async function renderSystem() {
   if (S.config.lineUrl && !line.info) lineInfo().then(() => { if (ui.tab === 'system') render(); });
@@ -3069,10 +3076,10 @@ async function openManage(pid) {
   const p = await person(pid, true);
   if (p.role === 'trainer') return openManageTrainer(p);
   const mine = S.me.role === 'owner' || p.trainerPid === S.me.pid;
-  const tr = canManageTeam() ? (await trainers()).filter(t => t.active) : [];
-  openSheet('จัดการบัญชี', `<section class="card"><b>${esc(p.name)}</b><span class="small muted">@${esc(p.username)} · ลูกค้า · โค้ช ${esc(p.trainerName || '—')} · ${p.active ? 'ใช้งานอยู่' : 'ปิดบัญชี'}</span></section>
+  const all = canManageTeam() ? await trainers() : []; const tr = all.filter(t => t.active);
+  openSheet('จัดการบัญชี', `<section class="card"><b>${esc(p.name)}</b><span class="small muted">@${esc(p.username)} · ลูกค้า · ${all.length ? coachTag(p, all) : 'โค้ช ' + esc(p.trainerName || '—')} · ${p.active ? 'ใช้งานอยู่' : 'ปิดบัญชี'}</span></section>
     ${mine ? `<button class="btn" data-act="openClient" data-id="${pid}">เปิดดูข้อมูลของลูกค้า</button>` : ''}
-    ${tr.length ? `<label class="f">ย้ายโค้ชที่ดูแล<select class="in" id="mgTrainer">${tr.map(t => `<option value="${t.id}" ${t.id === p.trainerPid ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="moveTrainer" data-id="${pid}">บันทึกการย้าย</button>` : ''}
+    ${tr.length ? `<label class="f">ย้ายโค้ชที่ดูแล<select class="in" id="mgTrainer">${tr.some(t => t.id === p.trainerPid) ? '' : '<option value="" selected disabled>— เลือกโค้ช —</option>'}${tr.map(t => `<option value="${t.id}" ${t.id === p.trainerPid ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="moveTrainer" data-id="${pid}">บันทึกการย้าย</button>` : ''}
     ${mine ? `<button class="btn" data-act="resetPw" data-id="${pid}">ตั้งรหัสผ่านใหม่</button>
     <button class="btn ${p.active ? 'danger' : 'pri'}" data-act="toggleActive" data-id="${pid}">${p.active ? 'ปิดบัญชี (เข้าใช้ไม่ได้)' : 'เปิดบัญชีอีกครั้ง'}</button>` : ''}
     <p class="xs muted" style="margin:0">การลบข้อมูลลูกค้าถาวรทำได้เฉพาะเจ้าของระบบ</p>`, { kind: 'manage', pid });
@@ -3453,7 +3460,7 @@ const ACTS = {
   manage: el => openManage(el.dataset.id),
   resetPw: el => resetPw(el.dataset.id),
   toggleActive: async el => { const p = await person(el.dataset.id, true); const tr = p.role === 'trainer'; if (!confirm(p.active ? (tr ? `พักงาน ${p.name}? เข้าแอปไม่ได้จนกว่าจะเปิดอีกครั้ง ลูกค้าของ ${p.name} ยังใช้งานได้ตามปกติ` : `ปิดบัญชี ${p.name}? เข้าใช้งานไม่ได้จนกว่าจะเปิดอีกครั้ง`) : `เปิดใช้งาน ${p.name} อีกครั้ง?`)) return; await fb.updateDoc(D('people', el.dataset.id), { active: !p.active }); S.cache.delete('p:' + el.dataset.id); closeSheet(); toast('บันทึกแล้ว'); render(); },
-  moveTrainer: async el => { const tr = await moveMembers([el.dataset.id], $('#mgTrainer').value); closeSheet(); toast('ย้ายไปดูแลโดย ' + tr.name + ' แล้ว'); render(); },
+  moveTrainer: async el => { if (!$('#mgTrainer').value) return toast('เลือกโค้ชก่อน'); const tr = await moveMembers([el.dataset.id], $('#mgTrainer').value); closeSheet(); toast('ย้ายไปดูแลโดย ' + tr.name + ' แล้ว'); render(); },
   moveOne: async el => { const tr = await moveMembers([el.dataset.id], $('#mv_' + el.dataset.id).value); toast('ย้ายไป ' + tr.name + ' แล้ว'); await openManageTrainer(await person(sheet.pid, true)); render(); },
   moveAll: async el => { const ids = sheet.ms.map(m => m.id); const tid = $('#mvAll').value; if (!confirm(`ย้ายลูกค้าทั้งหมด ${ids.length} คน ไปอยู่กับ ${S.cache.get('p:' + tid)?.name || 'เทรนเนอร์ที่เลือก'}?`)) return; const tr = await moveMembers(ids, tid); toast(`ย้าย ${ids.length} คนไป ${tr.name} แล้ว`); await openManageTrainer(await person(el.dataset.id, true)); render(); },
   deleteTrainer: el => deleteTrainer(el.dataset.id),

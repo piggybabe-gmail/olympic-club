@@ -4,7 +4,7 @@ import { FOODS, FOOD, MEALS, TH_M, BUFFETS, QUICK, NOODLE, MOOPING, KTOD, MIX_GR
 import { CAFE, cafeCalc, bakeryCalc, cafeTemps } from './cafe.js?v=20261126a';
 
 const FBV = 'https://www.gstatic.com/firebasejs/11.10.0/';
-const VER = '20261221d';
+const VER = '20261224a';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = x => Math.round(Number(x) || 0).toLocaleString('en-US');
@@ -829,7 +829,7 @@ async function renderToday(pid) {
     const items = day.meals?.[m] || []; const mk = items.reduce((a, x) => a + (+x.k || 0), 0);
     return `<div class="li" style="align-items:flex-start;flex-direction:column;gap:6px">
       <div class="between" style="width:100%"><b class="goldt small">${m}</b><span class="small"><b>${items.length ? n0(mk) + ' kcal' : ''}</b></span></div>
-      ${items.map((it, i) => `<div class="between" style="width:100%;align-items:center;gap:10px">${it.ph?.length ? fThumb(it.ph, it.n) : ''}<button type="button" class="small grow fname" data-act="editFood" data-m="${m}" data-i="${i}" aria-label="แก้มื้อของ ${esc(it.n)}">${esc(it.n)}${it.q ? ` <span class="muted">· ${esc(it.qs || it.q)}</span>` : ''}</button><span class="small">${n0(it.k)}</span><button class="iconbtn" style="width:36px;height:36px;font-size:16px" data-act="editFood" data-m="${m}" data-i="${i}" aria-label="แก้มื้อ ${esc(it.n)}">✎</button><button class="iconbtn" style="width:36px;height:36px" data-act="rmFood" data-m="${m}" data-i="${i}" aria-label="ลบ ${esc(it.n)}">×</button></div>`).join('')}
+      ${items.map((it, i) => `<div class="between" style="width:100%;align-items:center;gap:10px">${itPh(it) ? fThumb(itPh(it), it.n) : ''}<button type="button" class="small grow fname" data-act="editFood" data-m="${m}" data-i="${i}" aria-label="แก้มื้อของ ${esc(it.n)}">${esc(it.n)}${it.q ? ` <span class="muted">· ${esc(it.qs || it.q)}</span>` : ''}${!it.ph?.length && it.rph?.length ? ' <span class="xs muted">· กินซ้ำ ใช้รูปเดิม</span>' : ''}</button><span class="small">${n0(it.k)}</span><button class="iconbtn" style="width:36px;height:36px;font-size:16px" data-act="editFood" data-m="${m}" data-i="${i}" aria-label="แก้มื้อ ${esc(it.n)}">✎</button><button class="iconbtn" style="width:36px;height:36px" data-act="rmFood" data-m="${m}" data-i="${i}" aria-label="ลบ ${esc(it.n)}">×</button></div>`).join('')}
       <button class="btn sm ghost" data-act="addFood" data-m="${m}">+ เพิ่ม${m}</button></div>`;
   }).join('');
   setMain(`
@@ -886,7 +886,7 @@ function foodSheetBody() {
     <div class="grid2"><label class="f">แคลอรี (kcal)<input class="in" id="mfK" inputmode="decimal" value="${esc(s.mf.k ?? '')}"></label><label class="f">โปรตีน (g)<input class="in" id="mfP" inputmode="decimal" value="${esc(s.mf.p ?? '')}"></label>
     <label class="f">คาร์บ (g)<input class="in" id="mfC" inputmode="decimal" value="${esc(s.mf.c ?? '')}"></label><label class="f">ไขมัน (g)<input class="in" id="mfF" inputmode="decimal" value="${esc(s.mf.f ?? '')}"></label></div>
     <p class="xs muted" style="margin:0">ดูค่าจากฉลากโภชนาการ ถ้าฉลากบอกต่อหน่วยบริโภค ให้คูณจำนวนที่กินจริง · มีฉลาก? ใช้ <button type="button" class="chip" style="min-height:30px" data-act="foodMode" data-v="label">📷 สแกนฉลาก</button> ให้ AI อ่านและคูณให้</p>
-    ${mealSel()}${photoPicker('รูปจาน/ฉลาก')}
+    ${pinNewBtn()}${mealSel()}${photoPicker('รูปจาน/ฉลาก')}
     <button class="btn pri block" data-act="saveFood">บันทึก</button>`;
   if (s.mode === 'label') return labSheetBody();
   if (s.mode === 'plate') return plateSheetBody();
@@ -930,7 +930,7 @@ function foodSheetBody() {
 }
 /* ---------- หมวดอาหาร (จัดกลุ่มใหม่ 27 พ.ย. 2026) ---------- */
 const FG = [
-  { k: 'hist', ic: '⭐', n: 'อาหารที่เคยทาน', d: 'กดซ้ำได้เลย ไม่ต้องถ่ายใหม่', bg: '#FFF1C9' },
+  { k: 'hist', ic: '⭐', n: 'อาหารที่เคยทาน', d: 'รวมที่ 📌 จำไว้ กดซ้ำได้เลย', bg: '#FFF1C9' },
   { k: 'plate', ic: '📎', n: 'แนบรูปอาหาร', d: 'แนบรูปจาน AI ประมาณให้', bg: '#DDF3FC' },
   { k: 'label', ic: '🏷️', n: 'สแกนจากฉลาก', d: 'ของมีฉลาก AI อ่านให้', bg: '#DDF3FC' },
   { k: 'jd', ic: '🍛', n: 'อาหารจานด่วน', d: 'ตามสั่ง ข้าวราด ก๋วยเตี๋ยว', bg: '#FFE1D8', eg: 'กะเพรา ข้าวผัด', cats: ['อาหารจานด่วน/ตามสั่ง', 'อาหารจานเดียว'], tools: [['quick', '🍳 ประกอบจานตามสั่งเอง'], ['noodle', '🍜 ประกอบชามก๋วยเตี๋ยว']] },
@@ -1003,8 +1003,10 @@ async function loadHist(force) {
   if (!force && S.hist?.pid === pid && Date.now() - S.hist.at < 5 * 60000) return;
   const a = addDays(todayStr(), -90), b = addDays(todayStr(), 1);
   let docs = [];
+  const pinP = get(D('people', pid, 'days', '_pins')).then(x => { S.pins = { pid, list: x?.list || [] }; }).catch(e => console.warn('pins', e));
   try { docs = await list(fb.query(C('people', pid, 'days'), fb.where(fb.documentId(), '>=', a), fb.where(fb.documentId(), '<=', b))); }
   catch (e) { console.warn('hist', e); }
+  await pinP;
   // รวมเป็นเมนูเดียวตามชื่อ (กินกี่ปริมาณก็นับเป็นเมนูเดิม) · เก็บ "แบบที่เคยบันทึก" แยกตาม kcal ต่อ 1 ที่ ไว้ให้เลือก
   const map = new Map();
   for (const d of docs) {
@@ -1015,30 +1017,80 @@ async function loadHist(force) {
       const t = (d.id || '') + String(it.t || '').padStart(14, '0');
       let h = map.get(key);
       if (!h) { h = { n: String(it.n).trim(), k: bk, cnt: 0, last: d.id, t: '', meal: m, it, vm: new Map() }; map.set(key, h); }
+      if (itPh(it) && t > (h.pt || '')) { h.pt = t; h.ph = itPh(it); }
       h.cnt++; if (t > h.t) Object.assign(h, { t, last: d.id, meal: m, it, k: bk, n: String(it.n).trim() });
       const vk = FOOD[it.id] ? 'db' : bk, v = h.vm.get(vk);
       if (!v) h.vm.set(vk, { it, k: bk, last: d.id, t, cnt: 1 }); else { v.cnt++; if (t > v.t) Object.assign(v, { it, last: d.id, t }); }
     }
   }
   const items = [...map.values()].map(({ vm, ...h }) => ({ ...h, vars: [...vm.values()].sort((a, b) => b.t.localeCompare(a.t)).slice(0, 6) }));
-  S.hist = { pid, at: Date.now(), items };
+  if (S.view !== pid) return;
+  const keep = sheet?.kind === 'food' && sheet.hpick != null ? histKey(histItems()?.[sheet.hpick]?.n) : null;
+  S.hist = { pid, at: Date.now(), raw: items, items: histMerge(items) };
+  if (keep) { const i = S.hist.items.findIndex(h => histKey(h.n) === keep); sheet.hpick = i < 0 ? null : i; }
+  if (sheet?.kind === 'editFood') { readPinName(); refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); }
   if (sheet?.kind === 'food' && (sheet.mode === 'hist' || (sheet.mode === 'db' && !sheet.grp && !sheet.pick))) redrawFood();
+  else if (plFresh() && document.activeElement?.id !== 'plHint') { plRead(); redrawFood(); }
 }
-function histSorted(by) { const L = [...(histItems() || [])]; return by === 'cnt' ? L.sort((x, y) => y.cnt - x.cnt || y.t.localeCompare(x.t)) : L.sort((x, y) => y.t.localeCompare(x.t)); }
-function histBtn(h) { const i = (histItems() || []).indexOf(h), ph = h.it?.ph; return `<button type="button" class="hbtn" data-act="hPick" data-i="${i}">${ph?.length ? `<img class="hpic" data-photo="${ph[0]}" alt="">` : ''}<span>⭐ ${esc(h.n)} <span class="xs muted">· ${n0(h.k)} kcal · กิน ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)}</span></span></button>`; }
+/* ---------- 📌 เมนูที่จำไว้: กดจำเอง เก็บถาวร (ไม่หมดอายุ 90 วัน) ที่ people/{คนที่ดูอยู่}/days/_pins ---------- */
+const PIN_MAX = 60;
+const itPh = it => it?.ph?.length ? it.ph : it?.rph?.length ? it.rph : null;
+const pinList = () => (S.pins?.pid === S.view ? S.pins.list : []);
+// หาเมนูที่จำไว้จากชื่อ (o = ชื่อเดิมก่อนตั้งชื่อใหม่ตอนกดจำ)
+function pinOf(n) { const k = histKey(n); return pinList().find(p => histKey(p.n) === k) || pinList().find(p => p.o === k) || null; }
+function histMerge(raw) {
+  const out = raw.map(h => ({ ...h }));
+  for (const p of pinList()) {
+    const it = p.it; if (!it) continue;
+    const key = histKey(p.n), k = Math.round((+it.k || 0) / histHm(it));
+    let h = out.find(x => histKey(x.n) === key);
+    // รายการต้นทางที่ตั้งชื่อใหม่แล้ว และมีครั้งเดียว ไม่ต้องขึ้นซ้ำสองปุ่ม
+    if (p.o && p.o !== key) { const j = out.findIndex(x => histKey(x.n) === p.o && x.cnt === 1); if (j >= 0) { const [o] = out.splice(j, 1); if (!h) { h = { ...o, vars: [] }; out.push(h); } } }
+    if (!h) { h = { cnt: 0, last: p.d || '', t: '', meal: p.m || '', vars: [] }; out.push(h); }
+    const old = h.vars.find(v => v.k === k);
+    Object.assign(h, { pin: 1, pat: p.at || 0, n: p.n, it, k, ph: itPh(it) || h.ph, vars: [{ it, k, last: old?.last || p.d || h.last, t: old?.t || '', cnt: old?.cnt || 1 }, ...h.vars.filter(v => v !== old && !FOOD[it.id])] });
+  }
+  return out;
+}
+// จำ/เลิกจำ: อ่านของล่าสุดก่อนเขียนเสมอ (transaction) กดจากหลายเครื่องรายการก็ไม่ทับกัน
+async function setPins(recs, off) {
+  const pid = S.view, keys = [...recs.map(r => histKey(r.n)), ...(off || []).map(histKey)]; let list = [];
+  const ref = D('people', pid, 'days', '_pins');
+  try {
+    await fb.runTransaction(db, async tx => {
+      const x = await tx.get(ref); list = [...recs, ...((x.exists() ? x.data().list : null) || []).filter(p => !keys.includes(histKey(p.n)))];
+      if (recs.length && list.length > PIN_MAX) throw new Error('PIN_MAX');
+      tx.set(ref, { list, at: Date.now() });
+    });
+  } catch (e) { console.error(e); toast(e.message === 'PIN_MAX' ? `จำได้สูงสุด ${PIN_MAX} เมนู เลิกจำบางเมนูก่อน` : 'จำเมนูไม่สำเร็จ ลองใหม่อีกครั้ง', 3500); return false; }
+  S.pins = { pid, list };
+  if (S.hist?.pid === pid && S.hist.raw) S.hist.items = histMerge(S.hist.raw);
+  return true;
+}
+function pinRec(src, name, ph) {
+  const { t, by, rep, rph, ph: ph0, ...it } = JSON.parse(JSON.stringify(src)), n = String(name || src.n || '').trim().slice(0, 80);
+  const pic = ph0?.length ? ph0 : rph?.length ? rph : ph; if (pic?.length) it.ph = pic;
+  it.n = n; const o = histKey(src.n), r = { n, it, at: Date.now(), d: ui.date }; if (o !== histKey(n)) r.o = o; return r;
+}
+const pinNewBtn = () => `<button type="button" class="chip pinbtn" data-act="pinNew" aria-pressed="${!!sheet.pinNew}">${sheet.pinNew ? '📌 จะจำเมนูนี้ไว้' : '📌 จำเมนูนี้ไว้ ครั้งหน้าไม่ต้องถ่ายใหม่'}</button>`;
+const readPinName = () => { const e = $('#pinName'); if (e && sheet) sheet.pinName = e.value; };
+const plFresh = () => sheet?.kind === 'food' && sheet.mode === 'plate' && !sheet.ph?.length && !sheet.pendImgs?.length && !sheet.pl?.items?.length && !sheet.pl?.busy;
+function histSorted(by) { const L = [...(histItems() || [])]; return by === 'cnt' ? L.sort((x, y) => y.cnt - x.cnt || y.t.localeCompare(x.t)) : by === 'pin' ? L.filter(x => x.pin).sort((x, y) => y.pat - x.pat) : L.sort((x, y) => y.t.localeCompare(x.t)); }
+function histBtn(h) { const i = (histItems() || []).indexOf(h), ph = h.ph; return `<button type="button" class="hbtn" data-act="hPick" data-i="${i}">${ph?.length ? `<img class="hpic" data-photo="${ph[0]}" alt="">` : ''}<span>${h.pin ? '📌' : '⭐'} ${esc(h.n)} <span class="xs muted">· ${n0(h.k)} kcal${h.cnt ? ` · กิน ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)}` : ' · จำไว้'}</span></span></button>`; }
 function histStripHtml() {
   const L = histItems();
   if (!L) return `<div class="xs muted">⭐ กำลังโหลดอาหารที่เคยทาน…</div>`;
   if (!L.length) return '';
-  const top = histSorted('cnt').slice(0, 6);
-  return `<div class="between"><b class="small">⭐ กินบ่อย แตะเพื่อเพิ่มซ้ำ</b><button class="btn sm ghost" data-act="fgo" data-v="hist">ดูทั้งหมด ›</button></div>
-    <div class="fstrip">${top.map(h => `<button type="button" class="chip" data-act="hPick" data-i="${L.indexOf(h)}">${esc(h.n.length > 26 ? h.n.slice(0, 25) + '…' : h.n)} · ${n0(h.k)}</button>`).join('')}</div>`;
+  const pins = histSorted('pin'), top = [...pins, ...histSorted('cnt').filter(h => !h.pin).slice(0, Math.max(6, 12 - pins.length))];
+  return `<div class="between"><b class="small">${pins.length ? '📌 จำไว้ · ' : ''}⭐ กินบ่อย ไม่ต้องถ่ายใหม่</b><button class="btn sm ghost" data-act="fgo" data-v="hist">ดูทั้งหมด ›</button></div>
+    <div class="fcards">${top.map(h => { const i = L.indexOf(h); return `<div class="fcard"><button type="button" class="fc-main" data-act="hPick" data-i="${i}" aria-label="เลือกปริมาณ ${esc(h.n)}"><span class="fc-pic">${h.ph?.length ? `<img data-photo="${h.ph[0]}" alt="">` : '<i aria-hidden="true">🍽️</i>'}${h.pin ? '<em aria-label="จำไว้">📌</em>' : ''}</span><b>${esc(h.n)}</b><span class="xs muted">${n0(h.k)} kcal</span></button><button type="button" class="fc-add" data-act="hQuick" data-i="${i}" aria-label="เพิ่ม ${esc(h.n)} ลงมื้อ${esc(sheet.meal)}">+ เพิ่มเลย</button></div>`; }).join('')}</div>
+    <p class="xs muted" style="margin:0">แตะรูป = เลือกปริมาณ/มื้อ · <b>+ เพิ่มเลย</b> = ลงมื้อ<b>${esc(sheet.meal)}</b>ทันที ตาม kcal บนการ์ด</p>`;
 }
 function histSheetBody() {
   const s = sheet, L = histItems();
   const h = s.hpick != null && L ? L[s.hpick] : null;
   if (h) {
-    const v = histVar(h), it = v.it, f = FOOD[it.id] && it.q != null ? FOOD[it.id] : null, ph = it.ph?.length ? it.ph : h.it.ph;
+    const v = histVar(h), it = v.it, f = FOOD[it.id] && it.q != null ? FOOD[it.id] : null, ph = itPh(it) || h.ph;
     let qtyHtml, val;
     if (f) {
       const qty = num(s.hq) ?? r1(+it.q || f.d); val = foodCalc(f, qty > 0 ? qty : 0); const st = f.u === 'g' ? 10 : 1;
@@ -1054,30 +1106,30 @@ function histSheetBody() {
     const adj = it.src === 'mix' && it.opt?.items?.length ? '<button class="btn sm ghost" data-act="hMix">🍳 ปรับวัตถุดิบ + / − (เช่น ไข่ 1 หรือ 3 ฟอง) ›</button>'
       : it.src === 'quick' && it.opt ? '<button class="btn sm ghost" data-act="hBuild" data-v="quick">🍳 ปรับรายละเอียด (ข้าว ไข่ น้ำมัน กินไปเท่าไร) ›</button>'
       : it.src === 'noodle' && it.opt ? '<button class="btn sm ghost" data-act="hBuild" data-v="noodle">🍜 ปรับรายละเอียด (ขนาด ท็อปปิ้ง น้ำซุป) ›</button>' : '';
-    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge">${ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${ph[0]}" data-set="${ph.join(',')}" data-i="0" aria-label="ดูรูปครั้งก่อน"><img data-photo="${ph[0]}" alt=""></button><span class="fp-wait">รูปครั้งก่อน</span></div>` : ''}<b>⭐ ${esc(h.n)}</b>
-      <span class="xs muted">${histQs(it) ? esc(histQs(it)) + ' · ' : ''}กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)} (${esc(h.meal)})</span>
+    return `${foodBack('อาหารที่เคยทาน', 'hUnpick')}<section class="card gold-edge">${ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${ph[0]}" data-set="${ph.join(',')}" data-i="0" aria-label="ดูรูปครั้งก่อน"><img data-photo="${ph[0]}" alt=""></button><span class="fp-wait">รูปครั้งก่อน</span></div>` : ''}<b>${h.pin ? '📌' : '⭐'} ${esc(h.n)}</b>
+      <span class="xs muted">${histQs(it) ? esc(histQs(it)) + ' · ' : ''}${h.cnt ? `กินไปแล้ว ${h.cnt} ครั้ง · ล่าสุด ${thDate(h.last)}${h.meal ? ` (${esc(h.meal)})` : ''}` : 'เมนูที่จำไว้'}</span>
       ${h.vars?.length > 1 && !f ? `<div class="xs muted" style="margin-top:4px">แบบที่เคยบันทึก (เลือกเป็นตัวตั้งต้น)</div><div class="chips">${h.vars.map((x, i) => `<button class="chip" data-act="hVar" data-v="${i}" aria-pressed="${x === v}">${n0(x.k)} kcal/ที่ · ${thDate(x.last)}${x.cnt > 1 ? ` · ${x.cnt} ครั้ง` : ''}</button>`).join('')}</div>` : ''}
       ${qtyHtml}
-      <div class="small">≈ <b>${n0(val.k)} kcal</b> · P ${val.p} · C ${val.c} · F ${val.f} g</div>${adj}</section>
+      <div class="small">≈ <b>${n0(val.k)} kcal</b> · P ${val.p} · C ${val.c} · F ${val.f} g</div>${adj}<button type="button" class="chip pinbtn" data-act="hPin" aria-pressed="${!!h.pin}">${h.pin ? '📌 จำไว้แล้ว · แตะเพื่อเลิกจำ' : '📌 จำเมนูนี้ไว้'}</button></section>
       ${mealSel()}${photoPicker('รูปจาน (ไม่ใส่ก็ได้)')}
       <button class="btn pri block" data-act="saveFood">บันทึก</button>`;
   }
   const by = s.hby || 'last', q = (s.q || '').trim().toLowerCase(), qn = normTh(q);
   const items = L ? histSorted(by).filter(x => !q || x.n.toLowerCase().includes(q) || (qn && normTh(x.n).includes(qn))) : [];
   return `${foodBack('หมวดอาหาร', 'fgo', '')}<h2 style="margin:-4px 0 0">⭐ อาหารที่เคยทาน</h2>
-    <p class="xs muted" style="margin:0">รวมจากบันทึกเดิม 90 วันล่าสุด กดแล้วเลือกปริมาณ ไม่ต้องถ่ายรูปใหม่</p>
-    <div class="chips">${[['last', 'ล่าสุด'], ['cnt', 'กินบ่อยสุด']].map(([k, l]) => `<button class="chip" data-act="hSort" data-v="${k}" aria-pressed="${k === by}">${l}</button>`).join('')}</div>
+    <p class="xs muted" style="margin:0">แอปจำให้อัตโนมัติจาก 90 วันล่าสุด · เมนูที่กด 📌 จำไว้ จะอยู่ตลอดจนกว่าจะเลิกจำ</p>
+    <div class="chips">${[['last', 'ล่าสุด'], ['cnt', 'กินบ่อยสุด'], ['pin', '📌 ที่จำไว้']].map(([k, l]) => `<button class="chip" data-act="hSort" data-v="${k}" aria-pressed="${k === by}">${l}</button>`).join('')}</div>
     <label class="f">ค้นหาในที่เคยทาน<input class="in" id="fSearch" value="${esc(s.q || '')}" placeholder="เช่น กะเพรา" autocomplete="off"></label>
-    ${!L ? '<p class="small muted" style="margin:0">กำลังโหลด…</p>' : items.length ? `<div class="foodres tall">${items.slice(0, 80).map(x => histBtn(x)).join('')}</div>` : `<p class="small muted" style="margin:0">${L.length ? 'ไม่พบ ลองคำอื่น' : 'ยังไม่มีประวัติ บันทึกอาหารครั้งแรกแล้วจะขึ้นที่นี่อัตโนมัติ'}</p>`}`;
+    ${!L ? '<p class="small muted" style="margin:0">กำลังโหลด…</p>' : items.length ? `<div class="foodres tall">${items.slice(0, 80).map(x => histBtn(x)).join('')}</div>` : `<p class="small muted" style="margin:0">${by === 'pin' && !q ? 'ยังไม่มีเมนูที่จำไว้ แตะเมนูในรายการแล้วกด 📌 จำเมนูนี้ไว้' : L.length ? 'ไม่พบ ลองคำอื่น' : 'ยังไม่มีประวัติ บันทึกอาหารครั้งแรกแล้วจะขึ้นที่นี่อัตโนมัติ'}</p>`}`;
 }
 // ตัวรายการจากประวัติ: คัดลอกค่าเดิม (ไม่รวมรูปเก่า) แล้วคูณตามปริมาณที่เลือก
 function histItemOut(h, m, qtyIn) {
-  const v = histVar(h), { ph, t, by, rep, hm: _hm, ...base } = v.it, f = FOOD[base.id] && base.q != null ? FOOD[base.id] : null;
-  if (f) { const qty = num(qtyIn) ?? +base.q; if (!(qty > 0)) return null; return { id: f.id, n: base.n, q: qty, qs: qty + ' ' + (f.u === 'g' ? 'g' : (f.un || '')), ...foodCalc(f, qty), rep: 1 }; }
+  const v = histVar(h), { ph, rph, t, by, rep, hm: _hm, ...base } = v.it, old = itPh(v.it) || h.ph, pic = old?.length ? { rph: old } : {}, f = FOOD[base.id] && base.q != null ? FOOD[base.id] : null;
+  if (f) { const qty = num(qtyIn) ?? +base.q; if (!(qty > 0)) return null; return { id: f.id, n: base.n, q: qty, qs: qty + ' ' + (f.u === 'g' ? 'g' : (f.un || '')), ...foodCalc(f, qty), rep: 1, ...pic }; }
   const hm = histHm(v.it), o = JSON.parse(JSON.stringify(base)), x = k => (+base[k] || 0) / hm * m; o.n = String(base.n || '').trim();
   o.k = Math.round(x('k')); o.p = r1(x('p')); o.c = r1(x('c')); o.f = r1(x('f'));
   const qs = histQs(base); o.qs = m !== 1 ? `${qs || '1 ที่'} ×${m}` : qs; if (+base.q) o.q = r1(+base.q / hm * m);
-  if (m !== 1) o.hm = m; o.rep = 1; return o;
+  if (m !== 1) o.hm = m; o.rep = 1; return Object.assign(o, pic);
 }
 /* ---------- จานด่วน / ก๋วยเตี๋ยว: เลือกเหมือนสั่งที่ร้าน แอปคำนวณ kcal ให้ ---------- */
 const QK_DEF = { style: 'krapao', protein: 'porkmince', size: 1, oil: 1, rice: 'white', riceG: 200, ate: 100, egg: 'fried', eggN: 1, prikpla: 0 };
@@ -1470,10 +1522,13 @@ async function saveBuilt(el) {
   closeSheet(); toast(`บันทึก ${r.name} ${n0(r.k)} kcal`); render();
 }
 function editFoodBody() {
-  const s = sheet, it = s.it;
-  return `<section class="card gold-edge" style="gap:8px">${it.ph?.length ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${it.ph[0]}" data-set="${it.ph.join(',')}" data-i="0" aria-label="ดูรูปอาหาร"><img data-photo="${it.ph[0]}" alt=""></button></div>` : ''}
+  const s = sheet, it = s.it, eph = itPh(it), pin = pinOf(it.n);
+  return `<section class="card gold-edge" style="gap:8px">${eph ? `<div class="foodpic sm"><button type="button" data-act="viewPhoto" data-id="${eph[0]}" data-set="${eph.join(',')}" data-i="0" aria-label="ดูรูปอาหาร"><img data-photo="${eph[0]}" alt=""></button></div>` : ''}
       <b>${esc(it.n)}</b><span class="small">${n0(it.k)} kcal · P ${r1(it.p)} · C ${r1(it.c)} · F ${r1(it.f)} g</span>${it.qs ? `<span class="xs muted">${esc(it.qs)}</span>` : ''}
       <span class="xs muted">ตอนนี้อยู่มื้อ <b>${esc(s.from)}</b> · ${thDate(ui.date)}</span></section>
+    <section class="card sand" style="gap:8px"><b class="small">📌 จำเมนูนี้ ครั้งหน้าไม่ต้องถ่ายใหม่</b>
+      ${pin ? `<span class="small">จำไว้แล้วในชื่อ <b>${esc(pin.n)}</b></span><button type="button" class="btn sm ghost" data-act="efUnpin">เลิกจำ</button>`
+      : `<label class="f">ชื่อที่จะจำ (แก้ให้สั้นได้)<input class="in" id="pinName" maxlength="80" value="${esc(s.pinName ?? it.n)}"></label><button type="button" class="btn gold block" data-act="efPin">📌 จำเมนูนี้</button>`}</section>
     <div><div class="small" style="font-weight:600;margin-bottom:6px">ย้ายไปมื้อ</div>
       <div class="chips">${MEALS.map(m => `<button type="button" class="chip" data-act="efMeal" data-v="${m}" aria-pressed="${m === s.to}">${m}${m === s.from ? ' (เดิม)' : ''}</button>`).join('')}</div></div>
     <p class="xs muted" style="margin:0">ย้ายทั้งรายการ แคล สารอาหาร และรูปเดิมอยู่ครบ ยอดรวมแต่ละมื้อปรับให้เอง</p>
@@ -1609,7 +1664,7 @@ function plRow(x, i) {
 }
 function plateSheetBody() {
   const st = plState(), imgs = labImgs(), aiOff = S.config.aiOn === false, n = st.items.length;
-  return `${foodModeChips()}
+  return `${foodModeChips()}${plFresh() ? histStripHtml() : ''}
     <section class="card gold-edge" style="gap:8px">
       <b>📎 แนบรูปจาน แล้วให้ AI ประมาณ หรือกรอกเอง</b>
       <p class="xs muted" style="margin:0">ใช้กับอาหารจานจริง ข้าวราด กับข้าว อาหารร้าน หรือทำเอง · แนบรูปจากอัลบั้มหรือถ่ายใหม่ก็ได้ · รูปจากด้านบนเห็นทั้งจาน มีช้อนหรือมือในรูปจะกะขนาดแม่นขึ้น · แนบได้หลายรูป · รูปจะเก็บไว้กับรายการอาหารนี้ · ของมีฉลากใช้แท็บ 📷 สแกนฉลาก</p>
@@ -1627,7 +1682,7 @@ function plateSheetBody() {
       <div class="chips"><button type="button" class="chip" data-act="plMode" data-v="one" aria-pressed="${st.mode === 'one'}">รวมเป็น 1 จาน</button><button type="button" class="chip" data-act="plMode" data-v="each" aria-pressed="${st.mode === 'each'}">แยกทีละรายการ</button></div></div>
       ${st.mode === 'one' ? `<label class="f">ชื่อจาน (ไม่ใส่ก็ได้)<input class="in" id="plName" value="${esc(st.name)}" placeholder="${esc(st.items.map(x => x.n).filter(Boolean).join(' + ').slice(0, 60))}"></label>` : ''}
       <section class="card sand" id="plSum">${plSumHtml(st)}</section>
-      ${mealSel()}
+      ${pinNewBtn()}${mealSel()}
       <button class="btn pri block" data-act="savePlate">บันทึก ${n0(plTot(st.items).k)} kcal</button>` : ''}`;
 }
 function plRead() {
@@ -1677,8 +1732,9 @@ async function savePlate() {
     out = [stamp({ n: name, q: 1, qs: `${items.map(x => `${x.n.trim()} ${plDesc(x)}`).join(' · ')} · ${tag}`.slice(0, 300), k: Math.round(T.k), p: r1(T.p), c: r1(T.c), f: r1(T.f), src: 'plate', opt: { items: items.map(x => ({ n: x.n.trim(), g: x.g, m: x.m, k: Math.round(x.k), p: r1(x.p), c: r1(x.c), f: r1(x.f), ai: x.e || null })) }, ...(s.ph?.length ? { ph: s.ph } : {}) })];
   }
   await mutateDay(S.view, ui.date, d => { (d.meals[meal] = d.meals[meal] || []).push(...out); });
+  const pinned = s.pinNew && await setPins(out.map(x => ({ ...pinRec(x, x.n, s.ph), m: meal })));
   const K = out.reduce((a, x) => a + x.k, 0);
-  closeSheet(); toast(`บันทึก${out.length > 1 ? ` ${out.length} รายการ` : ` ${out[0].n}`} ${n0(K)} kcal ลงมื้อ${meal}แล้ว`, 3500); render();
+  closeSheet(); toast(`บันทึก${out.length > 1 ? ` ${out.length} รายการ` : ` ${out[0].n}`} ${n0(K)} kcal ลงมื้อ${meal}แล้ว${pinned ? ' · 📌 จำไว้แล้ว' : ''}`, 3500); render();
 }
 async function saveLabel() {
   if (sheet?.phSaving) await sheet.phSaving;
@@ -1716,10 +1772,11 @@ async function saveFood() {
     const f = FOOD[s.pick]; const qty = num($('#fQty').value) ?? f.d; const v = foodCalc(f, qty);
     item = { id: f.id, n: f.n, q: qty, qs: qty + ' ' + (f.u === 'g' ? 'g' : (f.un || '')), ...v };
   }
-  if (s.ph?.length) item.ph = s.ph;
+  if (s.ph?.length) { item.ph = s.ph; delete item.rph; }
   item.t = Date.now(); item.by = S.me.role;
   await mutateDay(S.view, ui.date, d => { (d.meals[meal] = d.meals[meal] || []).push(item); });
-  closeSheet(); toast('บันทึกแล้ว'); render();
+  const pinned = s.mode === 'manual' && s.pinNew && await setPins([{ ...pinRec(item), m: meal }]);
+  closeSheet(); toast(pinned ? 'บันทึกแล้ว · 📌 จำไว้แล้ว' : 'บันทึกแล้ว'); render();
 }
 
 /* ---------- ลูกค้า: ออกกำลังกาย ---------- */
@@ -3216,10 +3273,23 @@ const ACTS = {
   editFood: el => {
     const m = el.dataset.m, i = +el.dataset.i, dc = ui.dayCache, it = dc?.pid === S.view && dc.ds === ui.date ? dc.day?.meals?.[m]?.[i] : null;
     if (!it) return toast('ไม่พบรายการนี้ ลองรีเฟรชหน้า');
-    openSheet('แก้มื้ออาหาร', '', { kind: 'editFood', from: m, i, to: m, it });
-    refreshSheet(editFoodBody()); fillThumbs($('#sheetBody'));
+    openSheet('จำเมนู / แก้มื้ออาหาร', '', { kind: 'editFood', from: m, i, to: m, it });
+    refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); loadHist();
   },
-  efMeal: el => { if (sheet?.kind !== 'editFood') return; sheet.to = el.dataset.v; refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); },
+  efPin: async el => { readPinName(); const s = sheet, n = (s.pinName ?? s.it.n).trim(); if (!n) return toast('ใส่ชื่อเมนูก่อน'); el.disabled = true;
+    const ok = await setPins([{ ...pinRec(s.it, n), m: s.from }]); if (ok) toast(`จำ ${n} แล้ว ครั้งหน้ากดเพิ่มได้เลย`, 3000); if (sheet === s) { refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); } },
+  efUnpin: async el => { const s = sheet, p = pinOf(s.it.n); if (!p) return; el.disabled = true; if (await setPins([], [p.n])) toast('เลิกจำแล้ว · อาหารที่บันทึกไว้ไม่หาย'); if (sheet === s) { refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); } },
+  // ปุ่ม 📌 ตอนบันทึกใหม่: สลับเฉย ๆ ไม่วาดหน้าใหม่ ช่องที่พิมพ์ค้างไว้ไม่หาย
+  pinNew: el => { sheet.pinNew = !sheet.pinNew; el.outerHTML = pinNewBtn(); },
+  hPin: async el => { const s = sheet, h = histItems()?.[s.hpick]; if (!h) return; el.disabled = true; const n = h.n;
+    const ok = await setPins(h.pin ? [] : [{ ...pinRec(histVar(h).it, n, h.ph), m: h.meal, d: h.last }], h.pin ? [n] : []);
+    if (sheet !== s) return; if (ok) { toast(h.pin ? 'เลิกจำแล้ว · อาหารที่บันทึกไว้ไม่หาย' : `จำ ${n} แล้ว`, 3000); const i = histItems().findIndex(x => histKey(x.n) === histKey(n)); s.hpick = i < 0 ? null : i; s.hvar = 0; } redrawFood(); },
+  // + เพิ่มเลย: ลงมื้อที่เลือกทันที ไม่ต้องเปิดหน้าปริมาณ
+  hQuick: async el => { const s = sheet, h = histItems()?.[+el.dataset.i]; if (!h || s.qbusy) return; s.hvar = 0; const item = histItemOut(h, 1); if (!item) return toast('แตะรูปเพื่อใส่ปริมาณก่อน');
+    s.qbusy = 1; const meal = s.meal; item.t = Date.now(); item.by = S.me.role;
+    try { await mutateDay(S.view, ui.date, d => { (d.meals[meal] = d.meals[meal] || []).push(item); }); } catch (e) { console.error(e); s.qbusy = 0; return toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
+    if (sheet === s) closeSheet(); toast(`เพิ่ม ${item.n} ${n0(item.k)} kcal ลงมื้อ${meal}แล้ว`, 3500); render(); },
+  efMeal: el => { if (sheet?.kind !== 'editFood') return; readPinName(); sheet.to = el.dataset.v; refreshSheet(editFoodBody()); fillThumbs($('#sheetBody')); },
   efSave: async () => {
     const s = sheet; if (s?.kind !== 'editFood') return;
     if (s.to === s.from) return closeSheet();

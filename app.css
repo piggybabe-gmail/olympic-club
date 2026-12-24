@@ -220,3 +220,16 @@ input[type=checkbox]{accent-color:var(--ink)}
 .sumpics{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
 .sumpic{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
 .linkbtn{border:none;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+
+/* 📌 เมนูที่จำไว้/กินบ่อย: การ์ดรูปเลื่อนซ้ายขวา */
+.fcards{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+.fcard{flex:none;width:132px;border:2.5px solid var(--ink);border-radius:16px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.fc-main{flex:1;border:none;background:none;padding:0 0 6px;text-align:left;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.fc-main b{padding:4px 8px 0;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.fc-main>.xs{padding:0 8px}
+.fc-pic{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:88px;background:var(--soft);border-bottom:2px solid var(--ink)}
+.fc-pic img{width:100%;height:100%;object-fit:cover}
+.fc-pic i{font-style:normal;font-size:32px}
+.fc-pic em{position:absolute;right:4px;top:4px;font-style:normal;font-size:15px;line-height:24px;width:24px;text-align:center;border-radius:12px;background:#fff}
+.fc-add{min-height:44px;border:none;border-top:2px solid var(--ink);background:#FFC93C;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.pinbtn{align-self:flex-start}

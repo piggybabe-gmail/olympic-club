@@ -7,14 +7,22 @@
   "theme_color": "#FFF9EE",
   "icons": [
     {
-      "src": "img/apple-touch-icon.png?v=20261127",
+      "src": "img/apple-touch-icon.png?v=20261225",
       "sizes": "180x180",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "img/icon-512.png?v=20261127",
+      "src": "img/icon-512.png?v=20261225",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon-maskable.png?v=20261225",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
